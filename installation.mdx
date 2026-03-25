@@ -1,0 +1,242 @@
+---
+title: "Installation"
+description: "Install @daily-co/daily-js via a package manager or load it from a CDN."
+---
+
+## Requirements
+
+daily-js runs in any browser that supports WebRTC. Check compatibility at runtime using `DailyIframe.supportedBrowser()`:
+
+```javascript
+const { supported, name, version } = DailyIframe.supportedBrowser();
+
+if (!supported) {
+  alert(`${name} ${version} does not support WebRTC. Please use a modern browser.`);
+}
+```
+
+The returned object includes the following fields:
+
+| Field | Type | Description |
+|---|---|---|
+| `supported` | `boolean` | `true` if the browser can run a Daily call |
+| `mobile` | `boolean` | `true` if the user is on a mobile device |
+| `name` | `string` | Browser name (e.g. `"Chrome"`) |
+| `version` | `string` | Browser version string |
+| `supportsFullscreen` | `boolean` | Whether the browser supports fullscreen mode |
+| `supportsScreenShare` | `boolean` | Screen sharing availability |
+| `supportsSfu` | `boolean` | Whether the browser supports SFU (server-side mixing) topology |
+| `supportsVideoProcessing` | `boolean` | Background blur / virtual backgrounds |
+| `supportsAudioProcessing` | `boolean` | Noise cancellation |
+
+<Warning>
+  daily-js is a browser-only library. It does not run in Node.js or server-side environments. The constructor throws if WebRTC is not available.
+</Warning>
+
+## Package manager
+
+Install the `@daily-co/daily-js` package using your preferred package manager:
+
+<CodeGroup>
+
+```bash npm
+npm install @daily-co/daily-js
+```
+
+```bash yarn
+yarn add @daily-co/daily-js
+```
+
+```bash pnpm
+pnpm add @daily-co/daily-js
+```
+
+</CodeGroup>
+
+The current version is `0.89.1`.
+
+## Importing the library
+
+<Note>
+  The package's default export is declared as `Daily` in the TypeScript types, but since it is a default export you may name it anything on import — `DailyIframe` and `Daily` are both common conventions used throughout Daily's own documentation. The underlying class is `DailyIframe`.
+</Note>
+
+<Tabs>
+  <Tab title="ESM">
+    Use a default import. The exported default is the `DailyIframe` class, which acts as both a factory and a namespace for static utilities.
+
+    ```javascript
+    import DailyIframe from '@daily-co/daily-js';
+
+    const call = DailyIframe.createCallObject();
+    ```
+
+    You can also import named exports for constants and types:
+
+    ```javascript
+    import DailyIframe, {
+      DAILY_STATE_JOINED,
+      DAILY_STATE_LEFT,
+      DAILY_TRACK_STATE_PLAYABLE,
+    } from '@daily-co/daily-js';
+    ```
+  </Tab>
+  <Tab title="CommonJS">
+    Require the package as you would any CommonJS module. The default export is available on the `.default` property:
+
+    ```javascript
+    const DailyIframe = require('@daily-co/daily-js').default;
+    // or, if your bundler resolves the `main` field directly:
+    // const DailyIframe = require('@daily-co/daily-js');
+
+    const call = DailyIframe.createCallObject();
+    ```
+  </Tab>
+  <Tab title="CDN (script tag)">
+    Load daily-js directly from [unpkg](https://unpkg.com) without a build step. After the script loads, `DailyIframe` is available as a global on `window`.
+
+    ```html
+    <script src="https://unpkg.com/@daily-co/daily-js"></script>
+    <script>
+      const call = DailyIframe.createCallObject();
+    </script>
+    ```
+
+    To pin a specific version, append it to the URL:
+
+    ```html
+    <script src="https://unpkg.com/@daily-co/daily-js@0.89.1/dist/daily.js"></script>
+    ```
+
+    <Tip>
+      Pinning a version in production prevents your app from being affected by future breaking changes.
+    </Tip>
+  </Tab>
+</Tabs>
+
+## TypeScript
+
+`@daily-co/daily-js` ships with TypeScript definitions in `index.d.ts`. No additional `@types` package is needed.
+
+```typescript
+import DailyIframe, {
+  DailyCall,
+  DailyParticipant,
+  DailyEventObjectParticipants,
+  DailyBrowserInfo,
+} from '@daily-co/daily-js';
+
+// Factory methods return DailyCall
+const call: DailyCall = DailyIframe.createCallObject();
+
+// Event callbacks are fully typed
+call.on('joined-meeting', (event: DailyEventObjectParticipants) => {
+  Object.values(event.participants).forEach((p: DailyParticipant) => {
+    console.log(p.user_name, p.session_id);
+  });
+});
+
+// Browser support check
+const info: DailyBrowserInfo = DailyIframe.supportedBrowser();
+if (!info.supported) {
+  throw new Error('WebRTC not supported in this browser');
+}
+```
+
+<Note>
+  The `DailyIframe` class is the default export. `DailyCall` is the interface describing an active call instance returned by the factory methods (`createFrame`, `createCallObject`, `wrap`).
+</Note>
+
+## Named exports
+
+In addition to the default export (the `DailyIframe` class), the package exports a set of named constants you can use for comparisons:
+
+```javascript
+import DailyIframe, {
+  // Meeting state constants
+  DAILY_STATE_NEW,
+  DAILY_STATE_JOINING,
+  DAILY_STATE_JOINED,
+  DAILY_STATE_LEFT,
+  DAILY_STATE_ERROR,
+
+  // Track state constants
+  DAILY_TRACK_STATE_BLOCKED,
+  DAILY_TRACK_STATE_OFF,
+  DAILY_TRACK_STATE_SENDABLE,
+  DAILY_TRACK_STATE_LOADING,
+  DAILY_TRACK_STATE_INTERRUPTED,
+  DAILY_TRACK_STATE_PLAYABLE,
+
+  // Access level constants
+  DAILY_ACCESS_UNKNOWN,
+  DAILY_ACCESS_LEVEL_FULL,
+  DAILY_ACCESS_LEVEL_LOBBY,
+  DAILY_ACCESS_LEVEL_NONE,
+
+  // Receive settings special keys
+  DAILY_RECEIVE_SETTINGS_BASE_KEY,
+  DAILY_RECEIVE_SETTINGS_ALL_PARTICIPANTS_KEY,
+
+  // Fatal error type constants
+  DAILY_FATAL_ERROR_EJECTED,
+  DAILY_FATAL_ERROR_NBF_ROOM,
+  DAILY_FATAL_ERROR_NBF_TOKEN,
+  DAILY_FATAL_ERROR_EXP_ROOM,
+  DAILY_FATAL_ERROR_EXP_TOKEN,
+  DAILY_FATAL_ERROR_NO_ROOM,
+  DAILY_FATAL_ERROR_MEETING_FULL,
+  DAILY_FATAL_ERROR_NOT_ALLOWED,
+  DAILY_FATAL_ERROR_CONNECTION,
+  DAILY_FATAL_ERROR_EOL,
+
+  // Camera error type constants
+  DAILY_CAMERA_ERROR_CAM_IN_USE,
+  DAILY_CAMERA_ERROR_MIC_IN_USE,
+  DAILY_CAMERA_ERROR_CAM_AND_MIC_IN_USE,
+  DAILY_CAMERA_ERROR_PERMISSIONS,
+  DAILY_CAMERA_ERROR_UNDEF_MEDIADEVICES,
+  DAILY_CAMERA_ERROR_NOT_FOUND,
+  DAILY_CAMERA_ERROR_CONSTRAINTS,
+  DAILY_CAMERA_ERROR_UNKNOWN,
+} from '@daily-co/daily-js';
+```
+
+These constants match the string literal values used in the `DailyMeetingState`, `DailyFatalErrorType`, and `DailyCameraErrorType` types. Using constants instead of raw strings helps avoid typos:
+
+```javascript
+call.on('error', ({ error }) => {
+  if (error?.type === DAILY_FATAL_ERROR_EJECTED) {
+    showMessage('You were removed from the call.');
+  }
+});
+
+if (call.meetingState() === DAILY_STATE_JOINED) {
+  // safe to interact with the call
+}
+```
+
+## Bundle output
+
+The package exposes two build artifacts:
+
+| Field | File | Format | Use case |
+|---|---|---|---|
+| `main` | `dist/daily.js` | UMD | CommonJS / CDN / bundlers that use `require` |
+| `module` | `dist/daily-esm.js` | ESM | Modern bundlers (webpack, Rollup, Vite) |
+
+Modern bundlers automatically pick up the ESM build via the `module` field in `package.json`.
+
+## Verifying the installation
+
+After installing, run the following snippet in your browser console or application to confirm that daily-js loaded correctly:
+
+```javascript
+import DailyIframe from '@daily-co/daily-js';
+
+console.log('daily-js version:', DailyIframe.version());
+// → "0.89.1"
+
+const { supported, name, version } = DailyIframe.supportedBrowser();
+console.log(`Browser: ${name} ${version}, supported: ${supported}`);
+```

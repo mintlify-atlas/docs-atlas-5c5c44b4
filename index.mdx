@@ -1,97 +1,98 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "Daily JavaScript SDK"
+description: "daily-js is the front-end JavaScript SDK for embedding real-time video and audio calls into web applications using WebRTC."
 ---
 
-## Setting up
+## Get started
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Get a working video call running in under 5 minutes
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Installation" icon="package" href="/installation">
+    Install via npm, yarn, pnpm, or CDN script tag
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Call Modes" icon="grid-2" href="/concepts/call-modes">
+    Choose between iframe-based or headless call object mode
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="API Reference" icon="code" href="/api/factory/create-call-object">
+    Explore the complete method and type reference
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## What is daily-js?
 
-Everything you need to create world-class documentation.
+`@daily-co/daily-js` is Daily's open-source JavaScript library that lets you embed WebRTC-based video and audio calls into any web application. It handles all the complexity of WebRTC — signaling, media negotiation, network traversal — so you can focus on building your product.
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+## Two integration modes
 
-## Need inspiration?
+<Tabs>
+  <Tab title="Iframe mode (Prebuilt UI)">
+    Daily manages a full-featured call UI inside an `<iframe>`. You get participant tiles, controls, chat, and more with minimal code.
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+    ```javascript
+    import DailyIframe from '@daily-co/daily-js';
+
+    const callFrame = DailyIframe.createFrame();
+    await callFrame.join({ url: 'https://your-domain.daily.co/room-name' });
+    ```
+
+    Best for: teams that want a working video call UI quickly.
+  </Tab>
+  <Tab title="Call object mode (Custom UI)">
+    Daily manages audio/video streams with no UI of its own. You have full control over the participant interface.
+
+    ```javascript
+    import DailyIframe from '@daily-co/daily-js';
+
+    const call = DailyIframe.createCallObject();
+    await call.join({ url: 'https://your-domain.daily.co/room-name' });
+    ```
+
+    Best for: teams building fully custom video UIs or integrating into an existing interface.
+  </Tab>
+</Tabs>
+
+## Key features
+
+<CardGroup cols={2}>
+  <Card title="Participant management" icon="users">
+    Track participants, control audio/video, manage permissions, and handle waiting rooms
+  </Card>
+  <Card title="Recording" icon="circle-dot">
+    Cloud and local recording with custom layout presets
+  </Card>
+  <Card title="Live streaming" icon="signal-stream">
+    Stream to any RTMP endpoint with multiple layout options
+  </Card>
+  <Card title="Transcription" icon="closed-captioning">
+    Real-time transcription powered by Deepgram
+  </Card>
+  <Card title="Screen sharing" icon="display">
+    Share screens with configurable quality presets
+  </Card>
+  <Card title="Custom tracks" icon="sliders">
+    Send custom audio and video tracks alongside camera/mic streams
+  </Card>
+  <Card title="Video processing" icon="wand-magic-sparkles">
+    Background blur and virtual backgrounds
+  </Card>
+  <Card title="Network diagnostics" icon="chart-network">
+    Monitor network quality and run pre-call connectivity tests
+  </Card>
+</CardGroup>
+
+## TypeScript support
+
+`@daily-co/daily-js` ships with comprehensive TypeScript type definitions. All event payloads, method parameters, and return types are fully typed.
+
+```typescript
+import DailyIframe, { DailyCall, DailyParticipant } from '@daily-co/daily-js';
+
+const call: DailyCall = DailyIframe.createCallObject();
+
+call.on('participant-joined', (event) => {
+  const participant: DailyParticipant = event.participant;
+  console.log('Joined:', participant.user_name);
+});
+```

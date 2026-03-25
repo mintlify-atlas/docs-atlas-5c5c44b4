@@ -1,0 +1,484 @@
+---
+title: "Media Events"
+description: "Events for call lifecycle, tracks, devices, network quality, and UI state in a Daily call."
+---
+
+Media events cover everything from camera initialization and track lifecycle to network diagnostics, device selection, and UI controls.
+
+## Call lifecycle events
+
+### loading
+
+Fired when the Daily iframe begins loading. No payload beyond the base fields.
+
+```typescript
+call.on('loading', () => console.log('Loading…'));
+```
+
+### loaded
+
+Fired when the Daily iframe finishes loading. No payload beyond the base fields.
+
+### load-attempt-failed
+
+Fired when an attempt to load the Daily iframe fails.
+
+<ResponseField name="errorMsg" type="string" required>
+  Human-readable description of the load failure.
+</ResponseField>
+
+### started-camera
+
+Fired when camera and microphone devices are ready after `call.startCamera()` or `call.join()`. No payload beyond the base fields.
+
+### camera-error
+
+Fired when a camera or microphone error is encountered.
+
+```typescript
+call.on('camera-error', (event) => {
+  console.error(event.errorMsg.errorMsg);
+  console.error('Error type:', event.error.type);
+});
+```
+
+<ResponseField name="errorMsg" type="object" required>
+  <Expandable title="properties">
+    <ResponseField name="errorMsg" type="string" required>
+      Human-readable error message.
+    </ResponseField>
+    <ResponseField name="audioOk" type="boolean">
+      `true` if the microphone is functioning normally.
+    </ResponseField>
+    <ResponseField name="videoOk" type="boolean">
+      `true` if the camera is functioning normally.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="error" type="DailyCameraErrorObject" required>
+  Structured error object. The `type` discriminator is one of:
+  - `'cam-in-use'` — camera is already in use by another application
+  - `'mic-in-use'` — microphone is already in use by another application
+  - `'cam-mic-in-use'` — both camera and microphone are in use
+  - `'permissions'` — the user or browser denied device permissions
+  - `'undefined-mediadevices'` — `navigator.mediaDevices` is not available
+  - `'not-found'` — no camera or microphone device was found
+  - `'constraints'` — the requested media constraints could not be satisfied
+  - `'unknown'` — an unrecognized error occurred
+</ResponseField>
+
+### joining-meeting
+
+Fired immediately after `call.join()` is called, before the connection is established. No payload beyond the base fields.
+
+### left-meeting
+
+Fired after the local participant leaves the call. No payload beyond the base fields.
+
+### call-instance-destroyed
+
+Fired when `call.destroy()` completes. After this event the call object must not be used. No payload beyond the base fields.
+
+---
+
+## Error events
+
+### error
+
+Fired when a **fatal** error forces the call to end.
+
+```typescript
+call.on('error', (event) => {
+  console.error('Fatal error:', event.errorMsg);
+  if (event.error) {
+    console.error('Type:', event.error.type);
+  }
+});
+```
+
+<ResponseField name="errorMsg" type="string" required>
+  Human-readable error description.
+</ResponseField>
+
+<ResponseField name="error" type="DailyFatalErrorObject">
+  Structured error object when additional details are available. The `type` field is one of:
+  - `'ejected'` — participant was ejected from the meeting
+  - `'nbf-room'` — room not yet valid (before `nbf` time)
+  - `'nbf-token'` — token not yet valid
+  - `'exp-room'` — room has expired
+  - `'exp-token'` — token has expired
+  - `'no-room'` — room does not exist
+  - `'meeting-full'` — meeting has reached participant capacity
+  - `'end-of-life'` — the Daily API version is end-of-life
+  - `'not-allowed'` — not permitted to join
+  - `'connection-error'` — network-level connection failed (includes `details` sub-object)
+</ResponseField>
+
+### nonfatal-error
+
+Fired when a recoverable error occurs. The call continues.
+
+```typescript
+call.on('nonfatal-error', (event) => {
+  console.warn(`Non-fatal [${event.type}]:`, event.errorMsg);
+});
+```
+
+<ResponseField name="type" type="DailyNonFatalErrorType" required>
+  One of:
+  - `'input-settings-error'`
+  - `'screen-share-error'`
+  - `'local-audio-level-observer-error'`
+  - `'video-processor-error'`
+  - `'video-processor-warning'`
+  - `'audio-processor-error'`
+  - `'remote-media-player-error'`
+  - `'live-streaming-warning'`
+  - `'meeting-session-data-error'`
+</ResponseField>
+
+<ResponseField name="errorMsg" type="string" required>
+  Human-readable description.
+</ResponseField>
+
+<ResponseField name="details" type="any">
+  Additional error context, if available.
+</ResponseField>
+
+---
+
+## Track events
+
+### track-started
+
+Fired when a media track is ready to play. For remote participants this typically fires shortly after `participant-joined`.
+
+```typescript
+call.on('track-started', (event) => {
+  if (event.type === 'video' && event.participant?.local === false) {
+    const el = document.createElement('video');
+    el.srcObject = new MediaStream([event.track]);
+    el.play();
+    document.body.appendChild(el);
+  }
+});
+```
+
+<ResponseField name="participant" type="DailyParticipant | null" required>
+  The participant who owns this track, or `null` if the participant already left.
+</ResponseField>
+
+<ResponseField name="track" type="MediaStreamTrack" required>
+  The browser `MediaStreamTrack` object.
+</ResponseField>
+
+<ResponseField name="type" type="string" required>
+  Track type. Standard values: `'video'`, `'audio'`, `'screenVideo'`, `'screenAudio'`, `'rmpVideo'`, `'rmpAudio'`. Custom tracks use the name provided at start time.
+</ResponseField>
+
+### track-stopped
+
+Fired when a media track stops. Payload is identical to `track-started` with `action: 'track-stopped'`.
+
+---
+
+## Screen share events
+
+### local-screen-share-started
+
+Fired when the local participant's screen share starts. No payload beyond the base fields.
+
+### local-screen-share-stopped
+
+Fired when the local screen share ends. No payload beyond the base fields.
+
+### local-screen-share-canceled
+
+Fired when the browser's screen picker dialog is dismissed without making a selection. No payload beyond the base fields.
+
+---
+
+## Audio level events
+
+### local-audio-level
+
+Fired periodically while `call.startLocalAudioLevelObserver()` is running.
+
+```typescript
+await call.startLocalAudioLevelObserver(100); // every 100 ms
+call.on('local-audio-level', (event) => {
+  console.log('Local audio level:', event.audioLevel); // 0.0 – 1.0
+});
+```
+
+<ResponseField name="audioLevel" type="number" required>
+  Audio level from `0.0` (silence) to `1.0` (loudest).
+</ResponseField>
+
+### remote-participants-audio-level
+
+Fired periodically while `call.startRemoteParticipantsAudioLevelObserver()` is running.
+
+```typescript
+await call.startRemoteParticipantsAudioLevelObserver(200);
+call.on('remote-participants-audio-level', (event) => {
+  for (const [id, level] of Object.entries(event.participantsAudioLevel)) {
+    console.log(id, '->', level);
+  }
+});
+```
+
+<ResponseField name="participantsAudioLevel" type="{ [participantId: string]: number }" required>
+  Map of `session_id` to audio level (`0.0`–`1.0`) for every remote participant currently observed.
+</ResponseField>
+
+---
+
+## Active speaker events
+
+### active-speaker-change
+
+Fired when the active (loudest) speaker changes.
+
+```typescript
+call.on('active-speaker-change', (event) => {
+  console.log('Active speaker:', event.activeSpeaker.peerId);
+});
+```
+
+<ResponseField name="activeSpeaker" type="object" required>
+  <Expandable title="properties">
+    <ResponseField name="peerId" type="string" required>
+      The `session_id` of the participant who is now the active speaker.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### active-speaker-mode-change
+
+Fired when active-speaker mode is enabled or disabled via `call.setActiveSpeakerMode()`.
+
+<ResponseField name="enabled" type="boolean" required>
+  `true` if active-speaker mode is now on.
+</ResponseField>
+
+---
+
+## Network events
+
+### network-quality-change
+
+Fired when network quality metrics change. Extends `DailyNetworkStats`.
+
+```typescript
+call.on('network-quality-change', (event) => {
+  console.log('Quality:', event.networkState); // 'good' | 'warning' | 'bad' | 'unknown'
+});
+```
+
+<ResponseField name="networkState" type="'good' | 'warning' | 'bad' | 'unknown'" required>
+  Overall network quality assessment.
+</ResponseField>
+
+<ResponseField name="networkStateReasons" type="string[]" required>
+  Reasons contributing to the current state. Values: `'sendPacketLoss'`, `'recvPacketLoss'`, `'roundTripTime'`, `'availableOutgoingBitrate'`.
+</ResponseField>
+
+<ResponseField name="stats" type="Record<string, never> | DailyNetworkStatsData" required>
+  Detailed statistics object, or an empty object if stats are not yet available.
+</ResponseField>
+
+### network-connection
+
+Fired on low-level connection events (signaling, peer-to-peer, SFU).
+
+<ResponseField name="type" type="'signaling' | 'peer-to-peer' | 'sfu'" required>
+  The connection type that changed.
+</ResponseField>
+
+<ResponseField name="event" type="string" required>
+  The specific connection event, e.g. `'connected'`, `'disconnected'`.
+</ResponseField>
+
+<ResponseField name="session_id" type="string">
+  The peer session ID, if applicable.
+</ResponseField>
+
+<ResponseField name="sfu_id" type="string">
+  The SFU worker ID, if applicable.
+</ResponseField>
+
+### cpu-load-change
+
+Fired when the local CPU load state changes.
+
+```typescript
+call.on('cpu-load-change', (event) => {
+  if (event.cpuLoadState === 'high') {
+    console.warn('CPU load is high, reason:', event.cpuLoadStateReason);
+  }
+});
+```
+
+<ResponseField name="cpuLoadState" type="'low' | 'high'" required>
+  Current CPU load classification.
+</ResponseField>
+
+<ResponseField name="cpuLoadStateReason" type="'encode' | 'decode' | 'scheduleDuration' | 'none'" required>
+  Primary reason for the current state.
+</ResponseField>
+
+### face-counts-updated
+
+Fired when the face-detection processor updates the count of faces visible in the local camera frame.
+
+<ResponseField name="faceCounts" type="number" required>
+  Number of faces detected in the current video frame.
+</ResponseField>
+
+---
+
+## Device events
+
+### available-devices-updated
+
+Fired when the browser reports a change in available media devices (device plugged in/out, permissions granted).
+
+```typescript
+call.on('available-devices-updated', (event) => {
+  console.log('Devices:', event.availableDevices);
+});
+```
+
+<ResponseField name="availableDevices" type="MediaDeviceInfo[]" required>
+  Full list of currently available media input and output devices.
+</ResponseField>
+
+### selected-devices-updated
+
+Fired when the active camera, mic, or speaker changes.
+
+```typescript
+call.on('selected-devices-updated', (event) => {
+  console.log('Camera:', event.devices.camera);
+  console.log('Mic:', event.devices.mic);
+  console.log('Speaker:', event.devices.speaker);
+});
+```
+
+<ResponseField name="devices" type="DailyDeviceInfos" required>
+  The currently selected devices. Each field is either a `DailyMediaDeviceInfo` object or an empty object `{}` if not yet acquired.
+  <Expandable title="properties">
+    <ResponseField name="camera" type="DailyMediaDeviceInfo | {}" required>
+      The active camera device.
+    </ResponseField>
+    <ResponseField name="mic" type="MediaDeviceInfo | {}" required>
+      The active microphone device.
+    </ResponseField>
+    <ResponseField name="speaker" type="MediaDeviceInfo | {}" required>
+      The active speaker device.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+## Settings events
+
+### receive-settings-updated
+
+Fired when `call.updateReceiveSettings()` completes.
+
+<ResponseField name="receiveSettings" type="DailyReceiveSettings" required>
+  The full updated receive settings map keyed by participant ID or `'base'`.
+</ResponseField>
+
+### input-settings-updated
+
+Fired when `call.updateInputSettings()` completes.
+
+<ResponseField name="inputSettings" type="DailyInputSettings" required>
+  The updated input settings, including any audio/video processor configuration.
+</ResponseField>
+
+### send-settings-updated
+
+Fired when `call.updateSendSettings()` completes.
+
+<ResponseField name="sendSettings" type="DailySendSettings" required>
+  The full updated send settings object.
+</ResponseField>
+
+---
+
+## UI events
+
+### show-local-video-changed
+
+Fired when the local video tile is shown or hidden.
+
+<ResponseField name="show" type="boolean" required>
+  `true` if the local video tile is now visible.
+</ResponseField>
+
+### lang-updated
+
+Fired when the UI language changes.
+
+<ResponseField name="lang" type="DailyLanguage" required>
+  The resolved language code in use (e.g. `'en'`, `'de'`, `'fr'`).
+</ResponseField>
+
+<ResponseField name="langSetting" type="DailyLanguageSetting" required>
+  The configured language setting. Either a specific `DailyLanguage` code or `'user'` to follow the user's browser language.
+</ResponseField>
+
+### theme-updated
+
+Fired when the call theme changes via `call.setTheme()`.
+
+<ResponseField name="theme" type="DailyThemeConfig" required>
+  The new theme configuration — either a single `DailyTheme` or a `{ light, dark }` pair.
+</ResponseField>
+
+### custom-button-click
+
+Fired when a custom tray button is clicked by the local participant.
+
+<ResponseField name="button_id" type="string" required>
+  The key used when registering the button in `customTrayButtons`.
+</ResponseField>
+
+### sidebar-view-changed
+
+Fired when the sidebar panel changes.
+
+<ResponseField name="view" type="SidebarView" required>
+  The new sidebar view. Built-in values: `'people'`, `'chat'`, `'network'`, `'breakout'`. Custom view names are also allowed. `null` means the sidebar is closed.
+</ResponseField>
+
+---
+
+## Test events
+
+### test-completed
+
+Fired when a call quality or network connectivity test finishes.
+
+```typescript
+call.on('test-completed', (event) => {
+  console.log(`Test "${event.test}" result:`, event.results);
+});
+```
+
+<ResponseField name="test" type="string" required>
+  The test that completed. One of: `'call-quality'`, `'p2p-call-quality'`, `'network-connectivity'`, `'websocket-connectivity'`.
+</ResponseField>
+
+<ResponseField name="results" type="object" required>
+  Test-specific results object. Shape varies by test type:
+  - `call-quality` / `p2p-call-quality` → `DailyCallQualityTestResults`
+  - `network-connectivity` → `DailyNetworkConnectivityTestStats`
+  - `websocket-connectivity` → `DailyWebsocketConnectivityTestResults`
+</ResponseField>

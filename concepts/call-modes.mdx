@@ -1,0 +1,198 @@
+---
+title: "Call Modes"
+description: "Choose between iframe-based and call object modes to match your integration requirements."
+---
+
+Daily supports two fundamental integration modes. The mode you choose determines how much UI Daily renders versus how much you build yourself.
+
+<CardGroup cols={2}>
+  <Card title="Iframe Mode" icon="window">
+    Daily renders a full call UI inside an `<iframe>`. Best for fast integration with minimal custom UI work.
+  </Card>
+  <Card title="Call Object Mode" icon="code">
+    Headless — Daily manages WebRTC and media, but you build every pixel of UI. Maximum flexibility.
+  </Card>
+</CardGroup>
+
+## Iframe Mode
+
+In iframe mode, Daily creates an `<iframe>` element and loads its full prebuilt call UI inside it. You interact with the call through the `DailyIframe` JavaScript API, but the camera tiles, controls, and layout all live inside the iframe.
+
+This mode is ideal when:
+- You want a working video call in minutes
+- Custom branding is handled via [themes](/advanced/theming) rather than custom components
+- You're embedding a call widget into an existing page
+
+### Factory methods
+
+Three factory methods create iframe-backed instances:
+
+<Tabs>
+  <Tab title="createFrame">
+    Creates and appends a new `<iframe>` element. Optionally accepts a parent element and/or properties object.
+
+    ```typescript
+    // Appends iframe to document.body with a default floating style
+    const call = DailyIframe.createFrame();
+
+    // Appends iframe to a specific container
+    const call = DailyIframe.createFrame(
+      document.getElementById('call-container'),
+      { url: 'https://your-domain.daily.co/hello' }
+    );
+    ```
+
+    When `parentEl` is `document.body`, the default `iframeStyle` is a fixed-position widget (375×450 px, bottom-right). When a custom container is provided the iframe stretches to fill it (`width: 100%; height: 100%; border: 0`).
+  </Tab>
+  <Tab title="wrap">
+    Wraps an existing `<iframe>` element that you control. Useful when your framework already manages the DOM.
+
+    ```typescript
+    const iframe = document.getElementById('my-iframe') as HTMLIFrameElement;
+
+    const call = DailyIframe.wrap(iframe, {
+      url: 'https://your-domain.daily.co/hello',
+    });
+    ```
+
+    The iframe must already exist in the DOM and have a `src` attribute and `contentWindow`.
+  </Tab>
+  <Tab title="createTransparentFrame">
+    Creates a full-viewport, pointer-events-none iframe layered on top of your page. Use this when you need Daily's audio/video without its default UI blocking interaction with your own UI.
+
+    ```typescript
+    const call = DailyIframe.createTransparentFrame({
+      url: 'https://your-domain.daily.co/hello',
+    });
+    ```
+
+    The iframe is positioned `fixed; top: 0; left: 0; width: 100%; height: 100%` with `pointer-events: none`, and always uses `layout: 'custom-v1'`.
+  </Tab>
+</Tabs>
+
+### Full iframe example
+
+```typescript
+import DailyIframe from '@daily-co/daily-js';
+
+const call = DailyIframe.createFrame(
+  document.getElementById('call-container'),
+  {
+    url: 'https://your-domain.daily.co/hello',
+    showLeaveButton: true,
+    iframeStyle: {
+      width: '100%',
+      height: '100%',
+      border: '0',
+    },
+  }
+);
+
+call.on('joined-meeting', (event) => {
+  console.log('Joined!', event.participants);
+});
+
+await call.join();
+```
+
+## Call Object Mode
+
+Call object mode is headless. Daily loads its media engine but renders no UI. Your application receives participant state and media tracks, and you render everything yourself.
+
+This mode is created with:
+
+```typescript
+static createCallObject(properties?: DailyFactoryOptions): DailyCall
+```
+
+Internally, `createCallObject` sets `properties.layout = 'none'` and passes `null` for the iframe element. The call object flag is set as:
+
+```javascript
+// from src/module.js
+this._callObjectMode = properties.layout === 'none' && !this._iframe;
+```
+
+### Call object example
+
+```typescript
+import DailyIframe from '@daily-co/daily-js';
+
+const call = DailyIframe.createCallObject({
+  url: 'https://your-domain.daily.co/hello',
+  subscribeToTracksAutomatically: true,
+});
+
+// You handle all rendering
+call.on('track-started', ({ participant, track, type }) => {
+  if (type === 'video' && !participant?.local) {
+    const videoEl = document.createElement('video');
+    videoEl.autoplay = true;
+    videoEl.srcObject = new MediaStream([track]);
+    document.getElementById('video-grid')?.appendChild(videoEl);
+  }
+});
+
+call.on('track-stopped', ({ track }) => {
+  // remove video element whose srcObject contains this track
+});
+
+await call.join();
+```
+
+<Note>
+  Several properties are iframe-only and log a console error in call object mode: `showLocalVideo`, `showParticipantsBar`, `activeSpeakerMode`, `customTrayButtons`, `customIntegrations`.
+
+  Conversely, `receiveSettings` is only available in call object mode.
+</Note>
+
+## Choosing a Mode
+
+| Criterion | Iframe Mode | Call Object Mode |
+|-----------|-------------|------------------|
+| Time to first call | Minutes | Hours–days |
+| Custom UI | Limited (CSS + themes) | Full control |
+| Track access | Via events | Via events + direct `MediaStreamTrack` |
+| React / custom framework integration | Moderate | Native |
+| `receiveSettings` API | No | Yes |
+| `subscribeToTracksAutomatically` | Yes | Yes |
+| Waiting rooms (`waitingParticipants()`) | No | Yes |
+
+## Retrieving an Existing Instance
+
+If you need to access a call instance created elsewhere in your codebase, use the static `getCallInstance` method:
+
+```typescript
+// Returns the first (and usually only) instance
+const call = DailyIframe.getCallInstance();
+
+// Returns a specific instance by ID
+const call = DailyIframe.getCallInstance(callClientId);
+```
+
+Each instance has a unique `callClientId` string assigned at construction time. By default, Daily enforces a single active instance (`allowMultipleCallInstances` defaults to `false`). Pass `allowMultipleCallInstances: true` in factory options to opt out.
+
+```typescript
+const call = DailyIframe.createCallObject({
+  allowMultipleCallInstances: true,
+});
+```
+
+## Call Lifecycle
+
+<Steps>
+  <Step title="Create">
+    Call one of the four factory methods to create a `DailyCall` instance. No network activity starts yet.
+  </Step>
+  <Step title="Join">
+    Call `call.join({ url })` (or pass `url` to the factory). Daily connects to the room and the meeting state transitions through `joining-meeting` → `joined-meeting`.
+  </Step>
+  <Step title="In Call">
+    Participant and track events fire. Your application renders media and handles interactions.
+  </Step>
+  <Step title="Leave">
+    Call `call.leave()` to disconnect. Meeting state becomes `left-meeting`. The instance is reusable.
+  </Step>
+  <Step title="Destroy">
+    Call `call.destroy()` to leave and remove the iframe from the DOM (if present). After this the instance must not be used.
+  </Step>
+</Steps>

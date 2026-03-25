@@ -1,0 +1,308 @@
+---
+title: "Custom Tracks"
+description: "Send and receive additional MediaStreamTracks beyond camera and microphone — including canvas-based video, pre-processed audio, and multiple simultaneous media streams."
+---
+
+Custom tracks let you send any `MediaStreamTrack` as an additional stream alongside your camera and microphone. Common use cases include:
+
+- Sharing a canvas-based visualization or virtual camera
+- Sending a pre-processed or noise-filtered audio track
+- Streaming additional camera angles (e.g., a document camera)
+- Broadcasting background music in stereo
+
+## Starting a custom track
+
+`startCustomTrack()` takes a `StartCustomTrackOptions` object and returns a promise that resolves to the track name — which is used to stop the track later and to subscribe to it remotely.
+
+```javascript
+const trackName = await call.startCustomTrack({
+  track: myMediaStreamTrack,  // MediaStreamTrack — required
+  trackName: 'doc-cam',       // optional; auto-generated if omitted
+  mode: 'speech',             // optional audio mode hint
+  ignoreAudioLevel: false,    // optional
+});
+
+console.log('Custom track started with name:', trackName);
+```
+
+### `StartCustomTrackOptions`
+
+<ParamField path="track" type="MediaStreamTrack" required>
+  The `MediaStreamTrack` to send. Can be audio or video.
+</ParamField>
+
+<ParamField path="trackName" type="string">
+  A name for the track. Must be unique within the call. If omitted, Daily
+  generates a UUID. The resolved promise value is the final track name.
+</ParamField>
+
+<ParamField path="mode" type="'music' | 'speech' | DailyMicAudioModeSettings">
+  For audio tracks: sets the encoding mode. Use `'music'` for music or
+  wideband audio, `'speech'` for voice. For fine-grained control, pass a
+  `DailyMicAudioModeSettings` object.
+</ParamField>
+
+<ParamField path="ignoreAudioLevel" type="boolean">
+  When `true`, this track's audio level is excluded from the local audio
+  level observer. Useful for background music that should not trigger
+  speaking indicators.
+</ParamField>
+
+### `DailyMicAudioModeSettings`
+
+<ParamField path="bitrate" type="number">
+  Target audio bitrate in bits per second.
+</ParamField>
+
+<ParamField path="stereo" type="boolean">
+  When `true`, the track is encoded as stereo. Default: `false`.
+</ParamField>
+
+```javascript
+// Send high-quality stereo music at 256 kbps
+const trackName = await call.startCustomTrack({
+  track: musicTrack,
+  trackName: 'background-music',
+  mode: { bitrate: 256_000, stereo: true },
+  ignoreAudioLevel: true,
+});
+```
+
+## Stopping a custom track
+
+```javascript
+await call.stopCustomTrack('doc-cam');
+```
+
+Passing the track name returned by `startCustomTrack()` stops sending that track. The underlying `MediaStreamTrack` is **not** automatically stopped — call `.stop()` on it yourself if needed.
+
+```javascript
+const trackName = await call.startCustomTrack({ track: videoTrack });
+
+// Later:
+await call.stopCustomTrack(trackName);
+videoTrack.stop(); // release the underlying capture
+```
+
+## Canvas-based custom video track
+
+A common pattern is to draw content onto an HTML `<canvas>` element and stream it as a custom track:
+
+```javascript
+async function startCanvasTrack(call) {
+  const canvas  = document.createElement('canvas');
+  canvas.width  = 1280;
+  canvas.height = 720;
+  const ctx = canvas.getContext('2d');
+
+  // Draw something every frame
+  let frame = 0;
+  function draw() {
+    ctx.fillStyle = '#1a1a2e';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.font = '48px monospace';
+    ctx.fillStyle = '#e0e0e0';
+    ctx.fillText(`Frame: ${frame++}`, 50, canvas.height / 2);
+
+    requestAnimationFrame(draw);
+  }
+  draw();
+
+  // Capture a 30 fps stream from the canvas
+  const stream = canvas.captureStream(30);
+  const [videoTrack] = stream.getVideoTracks();
+
+  const trackName = await call.startCustomTrack({
+    track: videoTrack,
+    trackName: 'canvas-viz',
+  });
+
+  return { trackName, stop: () => call.stopCustomTrack(trackName) };
+}
+```
+
+## Subscribing to a remote custom track
+
+By default, `subscribeToTracksAutomatically` does not subscribe to custom tracks. You must opt in explicitly using `updateParticipant`.
+
+### Subscribe to a specific custom track
+
+```javascript
+call.on('participant-joined', ({ participant }) => {
+  // Subscribe to the 'canvas-viz' track from every new participant
+  call.updateParticipant(participant.session_id, {
+    setSubscribedTracks: {
+      audio: true,
+      video: true,
+      custom: { 'canvas-viz': true },
+    },
+  });
+});
+```
+
+### Subscribe to all custom tracks from a participant
+
+```javascript
+call.updateParticipant(sessionId, {
+  setSubscribedTracks: {
+    audio: true,
+    video: true,
+    custom: true, // subscribe to all custom tracks
+  },
+});
+```
+
+### `DailyCustomTrackSubscriptionState`
+
+The `custom` field in `setSubscribedTracks` accepts:
+
+- `true` — subscribe to all custom tracks from this participant
+- `false` — unsubscribe from all custom tracks
+- `'staged'` — receive the track in a staged (not yet playing) state
+- `{ [trackName]: true | false | 'staged' }` — per-track control
+
+## Reading custom tracks from a participant
+
+Custom tracks appear in the participant's `tracks` object keyed by their track name:
+
+```javascript
+const participants = call.participants();
+
+for (const [id, participant] of Object.entries(participants)) {
+  const customTrack = participant.tracks['canvas-viz'];
+  if (customTrack?.state === 'playable') {
+    const video = document.createElement('video');
+    video.srcObject = new MediaStream([customTrack.track]);
+    video.autoplay = true;
+    video.muted = true;
+    document.getElementById('custom-tracks').appendChild(video);
+  }
+}
+```
+
+`participant.tracks` is typed as `DailyParticipantTracks`, which allows arbitrary string keys:
+
+```typescript
+interface DailyParticipantTracks {
+  audio: DailyTrackState;
+  video: DailyTrackState;
+  screenAudio: DailyTrackState;
+  screenVideo: DailyTrackState;
+  [customTrackKey: string]: DailyTrackState | undefined;
+}
+```
+
+## `track-started` and `track-stopped` events
+
+Custom track events arrive on the standard `track-started` / `track-stopped` events. The `type` field holds the custom track name:
+
+```javascript
+call.on('track-started', ({ participant, track, type }) => {
+  // type is 'video' | 'audio' | 'screenVideo' | 'screenAudio' | <custom-name>
+  if (type === 'canvas-viz') {
+    console.log(
+      `Custom track '${type}' started from`,
+      participant?.user_name
+    );
+
+    const video = document.createElement('video');
+    video.srcObject = new MediaStream([track]);
+    video.autoplay = true;
+    video.muted = true;
+    document.getElementById('custom-tracks').appendChild(video);
+  }
+});
+
+call.on('track-stopped', ({ participant, type }) => {
+  if (type === 'canvas-viz') {
+    console.log(`Custom track '${type}' stopped.`);
+    // Clean up your video element here
+  }
+});
+```
+
+## Complete example
+
+```javascript
+const call = Daily.createCallObject();
+await call.join({ url: 'https://your-domain.daily.co/room' });
+
+// --- Sender side ---
+
+const canvas = document.createElement('canvas');
+canvas.width = 640;
+canvas.height = 480;
+const ctx = canvas.getContext('2d');
+
+let angle = 0;
+function draw() {
+  ctx.clearRect(0, 0, 640, 480);
+  ctx.fillStyle = '#0f3460';
+  ctx.fillRect(0, 0, 640, 480);
+  ctx.save();
+  ctx.translate(320, 240);
+  ctx.rotate(angle);
+  ctx.fillStyle = '#e94560';
+  ctx.fillRect(-60, -60, 120, 120);
+  ctx.restore();
+  angle += 0.02;
+  requestAnimationFrame(draw);
+}
+draw();
+
+const [videoTrack] = canvas.captureStream(30).getVideoTracks();
+let customTrackName;
+
+document.getElementById('start-custom').onclick = async () => {
+  customTrackName = await call.startCustomTrack({
+    track: videoTrack,
+    trackName: 'spinning-box',
+  });
+  console.log('Started custom track:', customTrackName);
+};
+
+document.getElementById('stop-custom').onclick = async () => {
+  if (customTrackName) {
+    await call.stopCustomTrack(customTrackName);
+    videoTrack.stop();
+  }
+};
+
+// --- Receiver side ---
+
+call.on('participant-joined', ({ participant }) => {
+  call.updateParticipant(participant.session_id, {
+    setSubscribedTracks: {
+      audio: true,
+      video: true,
+      custom: { 'spinning-box': true },
+    },
+  });
+});
+
+call.on('track-started', ({ participant, track, type }) => {
+  if (type === 'spinning-box' && !participant?.local) {
+    const video = document.createElement('video');
+    video.id = `custom-${participant.session_id}`;
+    video.srcObject = new MediaStream([track]);
+    video.autoplay = true;
+    video.muted = true;
+    document.getElementById('remote-custom-tracks').appendChild(video);
+  }
+});
+
+call.on('track-stopped', ({ participant, type }) => {
+  if (type === 'spinning-box') {
+    document
+      .getElementById(`custom-${participant?.session_id}`)
+      ?.remove();
+  }
+});
+```
+
+<Tip>
+  Custom track names become part of the participant's `tracks` object for the
+  lifetime of the call. Choose descriptive, stable names — especially if remote
+  participants need to subscribe to them by name.
+</Tip>

@@ -1,122 +1,115 @@
 {
   "$schema": "https://mintlify.com/docs.json",
-  "theme": "mint",
-  "name": "Mint Starter Kit",
+  "name": "Daily",
+  "theme": "sequoia",
   "colors": {
-    "primary": "#16A34A",
-    "light": "#07C983",
-    "dark": "#15803D"
+    "primary": "#fc6151",
+    "light": "#fc6151",
+    "dark": "#141c24"
   },
-  "favicon": "/favicon.svg",
+  "favicon": "https://media.brand.dev/952e6d27-468e-4b31-9792-3e7bccef387f.png",
+  "logo": {
+    "light": "https://media.brand.dev/73e862b9-c115-498b-9233-bafdbd8ac643.svg",
+    "dark": "https://media.brand.dev/73e862b9-c115-498b-9233-bafdbd8ac643.svg"
+  },
+  "navbar": {
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/daily-co/daily-js"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/daily-co/daily-js"
+    }
+  },
   "navigation": {
     "tabs": [
       {
-        "tab": "Guides",
+        "tab": "Documentation",
         "groups": [
           {
-            "group": "Getting started",
+            "group": "Get Started",
             "pages": [
-              "index",
+              "introduction",
               "quickstart",
-              "development"
+              "installation"
             ]
           },
           {
-            "group": "Customization",
+            "group": "Core Concepts",
             "pages": [
-              "essentials/settings",
-              "essentials/navigation"
+              "concepts/call-modes",
+              "concepts/participants",
+              "concepts/tracks",
+              "concepts/events"
             ]
           },
           {
-            "group": "Writing content",
+            "group": "Guides",
             "pages": [
-              "essentials/markdown",
-              "essentials/code",
-              "essentials/images",
-              "essentials/reusable-snippets"
+              "guides/audio-video",
+              "guides/screen-sharing",
+              "guides/recording",
+              "guides/live-streaming",
+              "guides/transcription",
+              "guides/custom-tracks"
             ]
           },
           {
-            "group": "AI tools",
+            "group": "Advanced",
             "pages": [
-              "ai-tools/cursor",
-              "ai-tools/claude-code",
-              "ai-tools/windsurf"
+              "advanced/permissions",
+              "advanced/network-quality",
+              "advanced/input-settings",
+              "advanced/theming",
+              "advanced/dialin-dialout"
             ]
           }
         ]
       },
       {
-        "tab": "API reference",
+        "tab": "API Reference",
         "groups": [
           {
-            "group": "API documentation",
+            "group": "Factory Methods",
             "pages": [
-              "api-reference/introduction"
+              "api/factory/create-call-object",
+              "api/factory/create-frame",
+              "api/factory/wrap",
+              "api/factory/create-transparent-frame"
             ]
           },
           {
-            "group": "Endpoint examples",
+            "group": "Call Methods",
             "pages": [
-              "api-reference/endpoint/get",
-              "api-reference/endpoint/create",
-              "api-reference/endpoint/delete",
-              "api-reference/endpoint/webhook"
+              "api/call/join-leave",
+              "api/call/participants",
+              "api/call/media-controls",
+              "api/call/recording",
+              "api/call/streaming",
+              "api/call/messaging"
+            ]
+          },
+          {
+            "group": "Events",
+            "pages": [
+              "api/events/overview",
+              "api/events/participant-events",
+              "api/events/media-events",
+              "api/events/streaming-events"
+            ]
+          },
+          {
+            "group": "Types",
+            "pages": [
+              "api/types/participant",
+              "api/types/track",
+              "api/types/settings"
             ]
           }
         ]
       }
-    ],
-    "global": {
-      "anchors": [
-        {
-          "anchor": "Documentation",
-          "href": "https://mintlify.com/docs",
-          "icon": "book-open-cover"
-        },
-        {
-          "anchor": "Blog",
-          "href": "https://mintlify.com/blog",
-          "icon": "newspaper"
-        }
-      ]
-    }
-  },
-  "logo": {
-    "light": "/logo/light.svg",
-    "dark": "/logo/dark.svg"
-  },
-  "navbar": {
-    "links": [
-      {
-        "label": "Support",
-        "href": "mailto:hi@mintlify.com"
-      }
-    ],
-    "primary": {
-      "type": "button",
-      "label": "Dashboard",
-      "href": "https://dashboard.mintlify.com"
-    }
-  },
-  "contextual": {
-    "options": [
-     "copy",
-     "view",
-     "chatgpt",
-     "claude",
-     "perplexity",
-     "mcp",
-     "cursor",
-     "vscode"
-   ]
-  },
-  "footer": {
-    "socials": {
-      "x": "https://x.com/mintlify",
-      "github": "https://github.com/mintlify",
-      "linkedin": "https://linkedin.com/company/mintlify"
-    }
+    ]
   }
 }

@@ -1,0 +1,292 @@
+---
+title: "Real-Time Transcription"
+description: "Transcribe speech in Daily calls in real time using Deepgram, with per-participant filtering, profanity control, and raw response access."
+---
+
+Daily's transcription feature streams speech-to-text output to all participants in a call. It is powered by [Deepgram](https://deepgram.com) and supports a wide range of languages, models, and configuration options.
+
+## Starting transcription
+
+```javascript
+// Start with Deepgram defaults
+call.startTranscription();
+
+// Start with explicit language and model
+call.startTranscription({
+  language: 'en',
+  model: 'nova-2',
+  punctuate: true,
+  profanity_filter: false,
+});
+```
+
+<Note>
+  Transcription must be enabled on your Daily domain or room before it can be
+  started. Check your Daily dashboard or use the REST API to enable
+  `enable_transcription`.
+</Note>
+
+## `DailyTranscriptionDeepgramOptions`
+
+<ParamField path="language" type="string">
+  BCP-47 language tag. Examples: `'en'`, `'es'`, `'fr'`, `'de'`, `'ja'`,
+  `'pt-BR'`. Defaults to `'en'`. The available languages depend on the
+  Deepgram model tier in use.
+</ParamField>
+
+<ParamField path="model" type="string">
+  Deepgram model name. Examples: `'nova-2'`, `'nova'`, `'enhanced'`,
+  `'base'`. Higher-tier models offer better accuracy at higher cost.
+</ParamField>
+
+<ParamField path="tier" type="string">
+  Deepgram tier. Deprecated in favor of specifying `model` directly, but still
+  accepted for backwards compatibility.
+</ParamField>
+
+<ParamField path="profanity_filter" type="boolean">
+  When `true`, Deepgram replaces profane words with asterisks.
+</ParamField>
+
+<ParamField path="redact" type="Array<string> | Array<boolean> | boolean">
+  Entities to redact from the transcript. Pass `true` to redact all supported
+  entities, or an array of entity type strings (e.g. `['pci', 'ssn']`).
+</ParamField>
+
+<ParamField path="endpointing" type="number | boolean">
+  Controls how long Deepgram waits for silence before ending an utterance.
+  Pass a number (milliseconds) or `true`/`false` to enable/disable.
+</ParamField>
+
+<ParamField path="punctuate" type="boolean">
+  When `true`, Deepgram adds punctuation to the transcript.
+</ParamField>
+
+<ParamField path="extra" type="Record<string, any>">
+  Arbitrary key-value pairs forwarded directly to the Deepgram API. Use this
+  to pass advanced Deepgram options not exposed directly.
+</ParamField>
+
+<ParamField path="includeRawResponse" type="boolean">
+  When `true`, each `transcription-message` event includes the full raw
+  Deepgram response object in the `rawResponse` field.
+</ParamField>
+
+<ParamField path="instanceId" type="string">
+  Identifier for this transcription instance. Required when running multiple
+  simultaneous transcriptions.
+</ParamField>
+
+<ParamField path="participants" type="string[]">
+  Array of session IDs. When provided, only those participants' audio is
+  transcribed. Omit to transcribe everyone.
+</ParamField>
+
+## Handling transcription messages
+
+Listen to `transcription-message` to receive transcript segments in real time:
+
+```javascript
+call.on('transcription-message', (event) => {
+  console.log('[transcript]', event.text);
+  console.log('  participant:', event.participantId);
+  console.log('  timestamp:', event.timestamp);
+  console.log('  track type:', event.trackType); // 'cam-audio' | 'screen-audio' | ...
+  console.log('  instance:', event.instanceId);
+
+  if (event.rawResponse) {
+    // Full Deepgram response — available when includeRawResponse: true
+    console.log('  raw:', event.rawResponse);
+  }
+});
+```
+
+### `DailyEventObjectTranscriptionMessage`
+
+| Field | Type | Description |
+|---|---|---|
+| `participantId` | `string` | Session ID of the speaking participant |
+| `text` | `string` | Transcribed text segment |
+| `timestamp` | `Date` | When the segment was produced |
+| `rawResponse` | `Record<string, any>` | Full Deepgram response (when `includeRawResponse: true`) |
+| `trackType` | `string` | Which audio track was transcribed (`'cam-audio'`, `'screen-audio'`, `'rmpAudio'`, or a custom track name) |
+| `instanceId` | `string \| undefined` | The transcription instance that produced this message |
+
+## Updating transcription
+
+Use `updateTranscription()` to change which participants are being transcribed while transcription is running:
+
+```javascript
+// Transcribe only the presenter
+call.updateTranscription({
+  participants: [presenterSessionId],
+});
+
+// Restore transcription for everyone
+call.updateTranscription({
+  participants: [], // empty array = all participants
+});
+
+// Target a specific instance
+call.updateTranscription({
+  instanceId: 'primary',
+  participants: [speakerId1, speakerId2],
+});
+```
+
+<ParamField path="participants" type="string[]" required>
+  Array of session IDs to transcribe going forward. This is required; you
+  cannot call `updateTranscription` without it.
+</ParamField>
+
+<ParamField path="instanceId" type="string">
+  The instance to update. Omit to update the default instance.
+</ParamField>
+
+## Stopping transcription
+
+```javascript
+// Stop the default transcription instance
+call.stopTranscription();
+
+// Stop a named instance
+call.stopTranscription({ instanceId: 'primary' });
+```
+
+## Events
+
+### `transcription-started`
+
+Fired for all participants when transcription begins. Use this to show a
+"live captions" indicator in your UI.
+
+```javascript
+call.on('transcription-started', (event) => {
+  console.log('Transcription started:', event.instanceId);
+  console.log('  Language:', event.language);
+  console.log('  Model:',    event.model);
+  console.log('  Started by:', event.startedBy); // session ID
+  captionsIndicator.hidden = false;
+});
+```
+
+`DailyEventObjectTranscriptionStarted` fields:
+
+| Field | Type | Description |
+|---|---|---|
+| `instanceId` | `string` | Transcription instance identifier |
+| `transcriptId` | `string \| undefined` | Unique ID for this transcript session |
+| `language` | `string` | Language code in use |
+| `model` | `string` | Deepgram model in use |
+| `tier` | `string \| undefined` | Deepgram tier (if specified) |
+| `profanity_filter` | `boolean \| undefined` | Whether profanity filtering is on |
+| `redact` | various | Redaction settings |
+| `endpointing` | `number \| boolean \| undefined` | Endpointing setting |
+| `punctuate` | `boolean \| undefined` | Punctuation setting |
+| `extra` | `Record<string, any> \| undefined` | Extra options forwarded to Deepgram |
+| `includeRawResponse` | `boolean \| undefined` | Whether raw responses are included |
+| `startedBy` | `string` | Session ID of the participant who started transcription |
+
+### `transcription-stopped`
+
+```javascript
+call.on('transcription-stopped', ({ instanceId, updatedBy }) => {
+  console.log('Transcription stopped. Instance:', instanceId);
+  console.log('Stopped by:', updatedBy); // session ID
+  captionsIndicator.hidden = true;
+});
+```
+
+### `transcription-error`
+
+```javascript
+call.on('transcription-error', ({ instanceId, errorMsg }) => {
+  console.error('Transcription error on instance', instanceId, ':', errorMsg);
+});
+```
+
+## Complete example
+
+<Steps>
+  <Step title="Start transcription when joining">
+    ```javascript
+    const call = Daily.createCallObject();
+
+    call.on('joined-meeting', () => {
+      call.startTranscription({
+        language: 'en',
+        model: 'nova-2',
+        punctuate: true,
+        includeRawResponse: false,
+      });
+    });
+
+    await call.join({ url: 'https://your-domain.daily.co/room' });
+    ```
+  </Step>
+
+  <Step title="Display captions in real time">
+    ```javascript
+    const captionsDiv = document.getElementById('captions');
+
+    call.on('transcription-message', ({ participantId, text, timestamp }) => {
+      const participants = call.participants();
+      const name =
+        participants[participantId]?.user_name ||
+        participantId.slice(0, 8);
+
+      const line = document.createElement('p');
+      line.textContent = `${name}: ${text}`;
+      captionsDiv.appendChild(line);
+      captionsDiv.scrollTop = captionsDiv.scrollHeight;
+    });
+    ```
+  </Step>
+
+  <Step title="Handle lifecycle events">
+    ```javascript
+    call.on('transcription-started', ({ language, model }) => {
+      document.getElementById('captions-status').textContent =
+        `Live captions on (${model}/${language})`;
+    });
+
+    call.on('transcription-stopped', () => {
+      document.getElementById('captions-status').textContent = '';
+    });
+
+    call.on('transcription-error', ({ errorMsg }) => {
+      console.error('Transcription error:', errorMsg);
+    });
+    ```
+  </Step>
+
+  <Step title="Stop transcription on leave">
+    ```javascript
+    document.getElementById('leave').onclick = async () => {
+      call.stopTranscription();
+      await call.leave();
+    };
+    ```
+  </Step>
+</Steps>
+
+## Language and model selection
+
+<Tip>
+  Language and model availability depends on your Deepgram plan. The
+  `nova-2` model provides the best accuracy for most English use cases.
+  For non-English languages, check [Deepgram's language support
+  documentation](https://developers.deepgram.com/docs/models-languages-overview)
+  for the correct `model`/`language` combination.
+</Tip>
+
+```javascript
+// Spanish with enhanced model
+call.startTranscription({ language: 'es', model: 'enhanced' });
+
+// French with base model
+call.startTranscription({ language: 'fr', model: 'base' });
+
+// Brazilian Portuguese
+call.startTranscription({ language: 'pt-BR', model: 'nova-2' });
+```

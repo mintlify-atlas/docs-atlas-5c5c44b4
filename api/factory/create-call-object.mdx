@@ -1,0 +1,204 @@
+---
+title: "createCallObject()"
+description: "Create a headless Daily call instance with no iframe UI. Use this for custom call UI built entirely in your own application."
+---
+
+`DailyIframe.createCallObject()` creates a call instance in **headless mode** — no iframe is created, and no Daily UI is rendered. You are responsible for building all call UI using the data and events the call object exposes.
+
+## Signature
+
+```typescript
+DailyIframe.createCallObject(properties?: DailyFactoryOptions): DailyCall
+```
+
+Internally, this sets `layout` to `'none'` and constructs a `DailyIframe` instance with no associated iframe element.
+
+## Parameters
+
+<ParamField path="properties" type="DailyFactoryOptions">
+  Configuration options for the call instance. `DailyFactoryOptions` extends `DailyCallOptions` with two additional constructor-only fields.
+
+  <Expandable title="DailyFactoryOptions properties">
+    <ParamField path="allowMultipleCallInstances" type="boolean" default="false">
+      Allow more than one `DailyCall` instance to exist at the same time on the same page. By default, creating a second instance while one already exists throws an error. Set this to `true` when you need side-by-side call instances.
+    </ParamField>
+
+    <ParamField path="strictMode" type="boolean" default="true">
+      When `true`, calling methods after `destroy()` throws an error. Set to `false` only if you need to tolerate post-destroy calls silently.
+    </ParamField>
+
+    <ParamField path="url" type="string">
+      The Daily room URL to join. Can also be passed later in `join()`.
+    </ParamField>
+
+    <ParamField path="token" type="string">
+      A Daily meeting token granting access to the room.
+    </ParamField>
+
+    <ParamField path="lang" type="DailyLanguageSetting">
+      UI language. One of `da`, `de`, `en`, `es`, `fi`, `fr`, `it`, `jp`, `ka`, `nl`, `no`, `pl`, `pt`, `pt-BR`, `ru`, `sv`, `tr`, or `user` (use the browser's language).
+    </ParamField>
+
+    <ParamField path="userName" type="string">
+      Display name for the local participant. Ignored if a token with `user_name` is provided.
+    </ParamField>
+
+    <ParamField path="userData" type="unknown">
+      Arbitrary JSON-serializable data attached to the local participant object.
+    </ParamField>
+
+    <ParamField path="startVideoOff" type="boolean">
+      Join with the camera off.
+    </ParamField>
+
+    <ParamField path="startAudioOff" type="boolean">
+      Join with the microphone muted.
+    </ParamField>
+
+    <ParamField path="videoSource" type="string | MediaStreamTrack | boolean">
+      Initial camera device ID, a `MediaStreamTrack` to use as the video source, or `false` to disable the camera.
+    </ParamField>
+
+    <ParamField path="audioSource" type="string | MediaStreamTrack | boolean">
+      Initial microphone device ID, a `MediaStreamTrack` to use as the audio source, or `false` to disable the microphone.
+    </ParamField>
+
+    <ParamField path="subscribeToTracksAutomatically" type="boolean">
+      Whether to automatically subscribe to remote participant tracks when they become available. Defaults to `true`.
+    </ParamField>
+
+    <ParamField path="receiveSettings" type="DailyReceiveSettings">
+      Per-participant video layer receive settings. Only available in call object mode.
+    </ParamField>
+
+    <ParamField path="sendSettings" type="DailySendSettings">
+      Video send quality presets or custom simulcast encoding settings.
+    </ParamField>
+
+    <ParamField path="inputSettings" type="DailyInputSettings">
+      Audio/video input processor settings (e.g. noise cancellation, background blur).
+    </ParamField>
+
+    <ParamField path="theme" type="DailyThemeConfig">
+      Not applicable in call object mode (there is no Daily UI to theme).
+    </ParamField>
+
+    <ParamField path="layoutConfig" type="DailyLayoutConfig">
+      Grid layout configuration (e.g. `maxTilesPerPage`, `minTilesPerPage`).
+    </ParamField>
+
+    <ParamField path="dailyConfig" type="DailyAdvancedConfig">
+      Advanced configuration options.
+
+      <Expandable title="DailyAdvancedConfig properties">
+        <ParamField path="avoidEval" type="boolean">
+          Prevent the call bundle from using `eval()`, at the cost of some performance.
+        </ParamField>
+        <ParamField path="bundlePathOverride" type="string">
+          Override the folder path used to load Daily's call bundles.
+        </ParamField>
+        <ParamField path="iceConfig" type="DailyIceConfig">
+          Custom ICE server configuration including `iceServers`, `placement`, and `iceTransportPolicy`.
+        </ParamField>
+        <ParamField path="proxyUrl" type="string">
+          Proxy URL to route Daily API traffic through.
+        </ParamField>
+        <ParamField path="noAutoDefaultDeviceChange" type="boolean">
+          Disable automatic device switching when the default device changes.
+        </ParamField>
+        <ParamField path="alwaysIncludeMicInPermissionPrompt" type="boolean">
+          Always include the microphone in the browser's permission prompt, even if audio is off.
+        </ParamField>
+        <ParamField path="alwaysIncludeCamInPermissionPrompt" type="boolean">
+          Always include the camera in the browser's permission prompt, even if video is off.
+        </ParamField>
+        <ParamField path="enableIndependentDevicePermissionPrompts" type="boolean">
+          Prompt for camera and microphone permissions independently.
+        </ParamField>
+        <ParamField path="micAudioMode" type="'music' | 'speech' | DailyMicAudioModeSettings">
+          Audio processing mode for the microphone. Use `'music'` for high-fidelity audio, `'speech'` (default) for voice-optimized processing, or a custom settings object with `bitrate` and `stereo`.
+        </ParamField>
+        <ParamField path="h264Profile" type="string">
+          H.264 codec profile level ID string.
+        </ParamField>
+        <ParamField path="preferH264" type="boolean">
+          Prefer H.264 encoding for all video tracks.
+        </ParamField>
+        <ParamField path="preferH264ForCam" type="boolean">
+          Prefer H.264 encoding for camera tracks.
+        </ParamField>
+        <ParamField path="preferH264ForScreenSharing" type="boolean">
+          Prefer H.264 encoding for screen share tracks.
+        </ParamField>
+        <ParamField path="keepCamIndicatorLightOn" type="boolean">
+          Keep the camera indicator light on when muted (prevents device from being fully released).
+        </ParamField>
+      </Expandable>
+    </ParamField>
+
+    <ParamField path="aboutClient" type="Record<string, string>">
+      Key-value metadata about the client included in call logs. Maximum 10 entries; keys must match `[a-zA-Z0-9_-]` and be at most 64 characters; values at most 256 characters.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+## Return value
+
+Returns a [`DailyCall`](/api/call/join-leave) instance. The call is in the `'new'` meeting state and has no active connections until `join()` is called.
+
+## Examples
+
+<CodeGroup>
+
+```javascript Basic usage
+import Daily from '@daily-co/daily-js';
+
+const callObject = Daily.createCallObject();
+
+callObject.on('joined-meeting', (e) => {
+  console.log('Joined!', e.participants);
+});
+
+await callObject.join({ url: 'https://your-domain.daily.co/room-name' });
+```
+
+```javascript With options
+import Daily from '@daily-co/daily-js';
+
+const callObject = Daily.createCallObject({
+  url: 'https://your-domain.daily.co/room-name',
+  token: 'your-meeting-token',
+  userName: 'Alice',
+  startVideoOff: true,
+  dailyConfig: {
+    micAudioMode: 'music',
+    avoidEval: true,
+  },
+});
+
+await callObject.join();
+```
+
+```javascript Multiple instances
+import Daily from '@daily-co/daily-js';
+
+// First instance
+const call1 = Daily.createCallObject({
+  allowMultipleCallInstances: true,
+});
+
+// Second instance — also requires the flag
+const call2 = Daily.createCallObject({
+  allowMultipleCallInstances: true,
+});
+```
+
+</CodeGroup>
+
+<Note>
+  Call object mode does not render any Daily UI. You must subscribe to [participant events](/api/call/participants) and render video/audio tracks yourself.
+</Note>
+
+<Warning>
+  Only one call instance is allowed per page by default. Attempting to create a second instance without `allowMultipleCallInstances: true` throws a `"Duplicate DailyIframe instances are not allowed"` error.
+</Warning>

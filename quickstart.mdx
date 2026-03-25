@@ -1,80 +1,276 @@
 ---
 title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+description: "Get a working video call running in under 5 minutes with daily-js."
 ---
 
-## Get started in three steps
+<Note>
+  You need a Daily account and a room URL to complete this guide. Create a free account at [daily.co](https://www.daily.co) and create a room from the dashboard to get a URL in the format `https://your-domain.daily.co/room-name`.
+</Note>
 
-Get your documentation site running locally and make your first customization.
+## Choose your integration mode
 
-### Step 1: Set up your local environment
+daily-js supports two integration modes. Pick the one that fits your use case:
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+- **Iframe mode** — Daily renders a full-featured call UI (participant tiles, controls, chat) inside an `<iframe>`. Minimal code required.
+- **Call object mode** — Daily handles media with no built-in UI. You build the interface entirely yourself.
 
-### Step 2: Deploy your changes
+<Tabs>
+  <Tab title="Iframe mode (Prebuilt UI)">
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+<Steps>
+  <Step title="Install the package">
+    Add `@daily-co/daily-js` to your project:
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+    <CodeGroup>
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+    ```bash npm
+    npm install @daily-co/daily-js
+    ```
 
-### Step 3: Go live
+    ```bash yarn
+    yarn add @daily-co/daily-js
+    ```
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+    ```bash pnpm
+    pnpm add @daily-co/daily-js
+    ```
+
+    </CodeGroup>
+  </Step>
+
+  <Step title="Create a call frame">
+    Import `DailyIframe` and call `createFrame()`. This creates an `<iframe>` element and appends it to `document.body` by default.
+
+    ```javascript
+    import DailyIframe from '@daily-co/daily-js';
+
+    const callFrame = DailyIframe.createFrame();
+    ```
+
+    To mount the iframe inside a specific container instead of `document.body`, pass the element as the first argument:
+
+    ```javascript
+    const container = document.getElementById('call-container');
+    const callFrame = DailyIframe.createFrame(container);
+    ```
+
+    You can also pass style options:
+
+    ```javascript
+    const callFrame = DailyIframe.createFrame({
+      iframeStyle: {
+        position: 'fixed',
+        width: '100%',
+        height: '100%',
+        top: 0,
+        left: 0,
+        border: 0,
+      },
+    });
+    ```
+  </Step>
+
+  <Step title="Join a room">
+    Call `join()` with your room URL. This returns a promise that resolves once you have entered the meeting.
+
+    ```javascript
+    await callFrame.join({ url: 'https://your-domain.daily.co/room-name' });
+    ```
+  </Step>
+
+  <Step title="Listen for events">
+    Subscribe to call events using `.on()`. The `joined-meeting` event fires once you are connected and includes the current participants.
+
+    ```javascript
+    callFrame
+      .on('joined-meeting', (event) => {
+        console.log('Joined!', event.participants);
+      })
+      .on('participant-joined', (event) => {
+        console.log('Participant joined:', event.participant.user_name);
+      })
+      .on('participant-left', (event) => {
+        console.log('Participant left:', event.participant.user_name);
+      })
+      .on('error', (event) => {
+        console.error('Call error:', event.errorMsg);
+      });
+    ```
+  </Step>
+
+  <Step title="Leave the call">
+    Call `leave()` to disconnect. Optionally call `destroy()` afterward to remove the iframe from the DOM and clean up all event listeners.
+
+    ```javascript
+    await callFrame.leave();
+
+    // Optionally remove the iframe entirely:
+    await callFrame.destroy();
+    ```
+  </Step>
+</Steps>
+
+  </Tab>
+  <Tab title="Call object mode (Custom UI)">
+
+<Steps>
+  <Step title="Install the package">
+    Add `@daily-co/daily-js` to your project:
+
+    <CodeGroup>
+
+    ```bash npm
+    npm install @daily-co/daily-js
+    ```
+
+    ```bash yarn
+    yarn add @daily-co/daily-js
+    ```
+
+    ```bash pnpm
+    pnpm add @daily-co/daily-js
+    ```
+
+    </CodeGroup>
+  </Step>
+
+  <Step title="Create a call object">
+    `createCallObject()` returns a headless call instance with no iframe or built-in UI. All audio and video rendering is your responsibility.
+
+    ```javascript
+    import DailyIframe from '@daily-co/daily-js';
+
+    const call = DailyIframe.createCallObject();
+    ```
+
+    You can pass options at construction time:
+
+    ```javascript
+    const call = DailyIframe.createCallObject({
+      startVideoOff: true,
+      startAudioOff: false,
+    });
+    ```
+  </Step>
+
+  <Step title="Join a room">
+    Call `join()` with your room URL:
+
+    ```javascript
+    await call.join({ url: 'https://your-domain.daily.co/room-name' });
+    ```
+  </Step>
+
+  <Step title="Listen for events and render tracks">
+    Subscribe to events to drive your UI. Use `track-started` to obtain `MediaStreamTrack` references and attach them to `<video>` or `<audio>` elements.
+
+    ```javascript
+    call
+      .on('joined-meeting', (event) => {
+        console.log('Joined!', event.participants);
+      })
+      .on('participant-joined', (event) => {
+        console.log('Participant joined:', event.participant.user_name);
+      })
+      .on('participant-updated', (event) => {
+        const { participant } = event;
+        const videoTrack = participant.tracks.video.track;
+        if (videoTrack) {
+          attachTrackToElement(videoTrack, participant.session_id);
+        }
+      })
+      .on('participant-left', (event) => {
+        console.log('Participant left:', event.participant.user_name);
+      })
+      .on('track-started', (event) => {
+        // event.track is a MediaStreamTrack
+        // event.participant is the associated participant
+        const el = document.querySelector(`[data-id="${event.participant.session_id}"]`);
+        if (el) {
+          el.srcObject = new MediaStream([event.track]);
+        }
+      })
+      .on('error', (event) => {
+        console.error('Call error:', event.errorMsg);
+      });
+
+    function attachTrackToElement(track, sessionId) {
+      let el = document.querySelector(`[data-id="${sessionId}"]`);
+      if (!el) {
+        el = document.createElement(
+          track.kind === 'video' ? 'video' : 'audio'
+        );
+        el.dataset.id = sessionId;
+        el.autoplay = true;
+        el.playsInline = true;
+        document.getElementById('participants').appendChild(el);
+      }
+      el.srcObject = new MediaStream([track]);
+    }
+    ```
+  </Step>
+
+  <Step title="Leave the call">
+    ```javascript
+    await call.leave();
+
+    // Optionally destroy the instance when you're fully done with it:
+    await call.destroy();
+    ```
+  </Step>
+</Steps>
+
+  </Tab>
+</Tabs>
+
+## Complete example
+
+The following snippet puts together a minimal end-to-end integration using call object mode:
+
+```javascript
+import DailyIframe from '@daily-co/daily-js';
+
+async function startCall(roomUrl) {
+  const call = DailyIframe.createCallObject();
+
+  call
+    .on('joined-meeting', ({ participants }) => {
+      console.log('In the call. Participants:', Object.keys(participants));
+    })
+    .on('participant-joined', ({ participant }) => {
+      console.log(participant.user_name, 'joined');
+    })
+    .on('participant-left', ({ participant }) => {
+      console.log(participant.user_name, 'left');
+    })
+    .on('left-meeting', () => {
+      console.log('You left the call');
+    })
+    .on('error', ({ errorMsg }) => {
+      console.error('Fatal error:', errorMsg);
+    });
+
+  await call.join({ url: roomUrl });
+  return call;
+}
+
+// Later:
+// await call.leave();
+```
 
 ## Next steps
 
-Now that you have your docs running, explore these key features:
-
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="Installation" icon="package" href="/installation">
+    All install methods: npm, yarn, pnpm, and CDN script tag
+  </Card>
+  <Card title="Call modes" icon="grid-2" href="/concepts/call-modes">
+    Deep-dive into iframe vs. call object mode trade-offs
+  </Card>
+  <Card title="Events reference" icon="bell" href="/api/events/overview">
+    Full list of events and their payloads
+  </Card>
+  <Card title="API reference" icon="code" href="/api/factory/create-call-object">
+    Complete method and property reference
+  </Card>
 </CardGroup>
-
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>

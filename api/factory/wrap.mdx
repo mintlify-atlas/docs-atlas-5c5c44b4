@@ -1,0 +1,113 @@
+---
+title: "wrap()"
+description: "Wrap an existing iframe element you've already added to the DOM. Use this when you need full control over iframe placement and attributes."
+---
+
+`DailyIframe.wrap()` takes an `HTMLIFrameElement` that you have already created and placed in the DOM, and returns a `DailyCall` instance bound to it. Use this when you want to control the iframe's placement, styling, and attributes yourself.
+
+## Signature
+
+```typescript
+DailyIframe.wrap(
+  iframe: HTMLIFrameElement,
+  properties?: DailyFactoryOptions
+): DailyCall
+```
+
+<Warning>
+  This method is not supported in React Native environments.
+</Warning>
+
+## Parameters
+
+<ParamField path="iframe" type="HTMLIFrameElement" required>
+  An existing iframe element. The element must have:
+  - A `contentWindow` property (i.e. it must be a real iframe in the DOM)
+  - A `src` attribute of type `string`
+
+  Passing an element without these properties throws:
+  ```
+  DailyIframe::Wrap needs an iframe-like first argument
+  ```
+</ParamField>
+
+<ParamField path="properties" type="DailyFactoryOptions">
+  Configuration options. See [DailyFactoryOptions](/api/factory/create-call-object) for the full list.
+
+  <Expandable title="Wrap-specific properties">
+    <ParamField path="customLayout" type="boolean">
+      When `true`, sets the internal layout to `custom-v1`, enabling custom CSS-based call layout. When `false` or omitted, the standard `browser` layout is used.
+    </ParamField>
+
+    <ParamField path="url" type="string">
+      The Daily room URL. Can also be passed later in `join()`.
+    </ParamField>
+
+    <ParamField path="token" type="string">
+      A Daily meeting token.
+    </ParamField>
+
+    <ParamField path="iframeStyle" type="Partial<CSSStyleDeclaration>">
+      Additional CSS styles to apply to the iframe element.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+## Return value
+
+Returns a [`DailyCall`](/api/call/join-leave) instance bound to the provided iframe element.
+
+## Layout behavior
+
+The internal layout is determined as follows:
+
+| Condition | Layout set |
+|---|---|
+| `properties.layout` explicitly set | Uses that value |
+| `properties.customLayout === true` | `custom-v1` |
+| Otherwise | `browser` (standard Daily UI) |
+
+## Example
+
+```html index.html
+<iframe
+  id="call-frame"
+  allow="microphone; camera; autoplay; display-capture"
+  style="width: 100%; height: 600px; border: 0;"
+></iframe>
+```
+
+```javascript app.js
+import Daily from '@daily-co/daily-js';
+
+const iframe = document.getElementById('call-frame');
+
+const callFrame = Daily.wrap(iframe, {
+  url: 'https://your-domain.daily.co/room-name',
+  showLeaveButton: true,
+});
+
+callFrame.on('joined-meeting', (e) => {
+  console.log('Joined meeting', e.participants);
+});
+
+await callFrame.join();
+```
+
+```javascript Custom layout with wrap
+import Daily from '@daily-co/daily-js';
+
+const iframe = document.getElementById('call-frame');
+
+// Enable custom-v1 layout to control the call UI with CSS
+const callFrame = Daily.wrap(iframe, {
+  url: 'https://your-domain.daily.co/room-name',
+  customLayout: true,
+});
+
+await callFrame.join();
+```
+
+<Note>
+  Unlike `createFrame()`, `wrap()` does not manage the iframe's lifecycle. The element is not removed from the DOM when `destroy()` is called — you are responsible for cleanup.
+</Note>

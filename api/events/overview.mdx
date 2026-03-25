@@ -1,0 +1,241 @@
+---
+title: "Events Overview"
+description: "How Daily's event system works, and a complete reference of all DailyEvent values."
+---
+
+Daily emits events throughout the lifecycle of a call. You subscribe to them with `call.on()`, handle them once with `call.once()`, and remove listeners with `call.off()`. All three methods return the `DailyCall` instance so calls can be chained.
+
+```typescript
+call
+  .on('joined-meeting', handleJoined)
+  .on('participant-joined', handleParticipantJoined)
+  .on('left-meeting', handleLeft);
+```
+
+## Listener methods
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `on` | `on(event, handler): DailyCall` | Register a persistent listener. |
+| `once` | `once(event, handler): DailyCall` | Register a listener that fires at most once. |
+| `off` | `off(event, handler): DailyCall` | Remove a previously registered listener. |
+
+## Event object shape
+
+Every event handler receives an object that extends `DailyEventObjectBase`:
+
+```typescript
+type DailyEventObjectBase = {
+  action: DailyEvent;    // the event name that fired
+  callClientId: string;  // ID of the DailyCall instance
+};
+```
+
+The generic `DailyEventObject<T>` type maps a specific `DailyEvent` string to its full payload type, giving you narrowed typings in TypeScript:
+
+```typescript
+import Daily, { DailyEvent, DailyEventObject } from '@daily-co/daily-js';
+
+const call = Daily.createCallObject();
+
+// The handler argument is automatically typed as DailyEventObjectParticipant
+call.on('participant-joined', (event: DailyEventObject<'participant-joined'>) => {
+  console.log(event.participant.user_name);
+});
+
+// Generic helper that preserves the narrowed type
+function listen<T extends DailyEvent>(
+  event: T,
+  handler: (e: DailyEventObject<T>) => void
+) {
+  call.on(event, handler);
+}
+```
+
+## Complete event reference
+
+### Lifecycle
+
+| Event | Description |
+|-------|-------------|
+| `loading` | The Daily iframe has started loading. |
+| `load-attempt-failed` | An attempt to load the Daily iframe failed. |
+| `loaded` | The Daily iframe has finished loading. |
+| `started-camera` | Camera and mic permissions were granted and devices are ready. |
+| `camera-error` | A camera or microphone error occurred. |
+| `joining-meeting` | `call.join()` was called; the call is connecting. |
+| `joined-meeting` | Successfully joined the meeting. |
+| `left-meeting` | The local participant has left the meeting. |
+| `call-instance-destroyed` | The call object was destroyed via `call.destroy()`. |
+
+### Participants
+
+| Event | Description |
+|-------|-------------|
+| `participant-joined` | A remote participant joined the meeting. |
+| `participant-updated` | A participant's state changed (mute, video, permissions, etc.). |
+| `participant-left` | A remote participant left the meeting. |
+| `participant-counts-updated` | The count of present or hidden participants changed. |
+| `waiting-participant-added` | A participant joined the waiting room (knocking enabled). |
+| `waiting-participant-updated` | A waiting participant's state changed. |
+| `waiting-participant-removed` | A participant left or was removed from the waiting room. |
+
+### Access
+
+| Event | Description |
+|-------|-------------|
+| `access-state-updated` | The local participant's room access level changed. |
+
+### Tracks
+
+| Event | Description |
+|-------|-------------|
+| `track-started` | A media track became active and is ready to play. |
+| `track-stopped` | A media track stopped. |
+
+### Screen share
+
+| Event | Description |
+|-------|-------------|
+| `local-screen-share-started` | The local participant started sharing their screen. |
+| `local-screen-share-stopped` | The local screen share ended. |
+| `local-screen-share-canceled` | The browser screen-picker was dismissed without a selection. |
+
+### Recording
+
+| Event | Description |
+|-------|-------------|
+| `recording-started` | A recording session started. |
+| `recording-stopped` | A recording session stopped. |
+| `recording-stats` | Periodic recording stats (no payload). |
+| `recording-error` | A recording error occurred. |
+| `recording-upload-completed` | A cloud recording finished uploading (no payload). |
+| `recording-data` | A chunk of raw local recording data is available. |
+
+### Streaming
+
+| Event | Description |
+|-------|-------------|
+| `live-streaming-started` | A live stream started. |
+| `live-streaming-updated` | A live stream's state or endpoint changed. |
+| `live-streaming-stopped` | A live stream stopped. |
+| `live-streaming-error` | A live-streaming error occurred. |
+
+### Transcription
+
+| Event | Description |
+|-------|-------------|
+| `transcription-started` | Transcription started for this call. |
+| `transcription-stopped` | Transcription stopped. |
+| `transcription-error` | A transcription error occurred. |
+| `transcription-message` | A transcription segment arrived. |
+
+### Network
+
+| Event | Description |
+|-------|-------------|
+| `network-quality-change` | Network quality metrics changed. |
+| `network-connection` | A low-level network connection event occurred (signaling, P2P, SFU). |
+| `cpu-load-change` | CPU load state changed to `low` or `high`. |
+| `face-counts-updated` | The number of faces detected in the local video frame changed. |
+
+### Tests
+
+| Event | Description |
+|-------|-------------|
+| `test-completed` | A call quality or network connectivity test finished. |
+
+### Messages
+
+| Event | Description |
+|-------|-------------|
+| `app-message` | A participant sent an in-call application message via `sendAppMessage()`. |
+
+### Devices
+
+| Event | Description |
+|-------|-------------|
+| `available-devices-updated` | The list of available media devices changed. |
+| `selected-devices-updated` | The active camera, mic, or speaker changed. |
+
+### UI
+
+| Event | Description |
+|-------|-------------|
+| `active-speaker-change` | The active (loudest) speaker changed. |
+| `active-speaker-mode-change` | Active-speaker mode was enabled or disabled. |
+| `lang-updated` | The UI language changed. |
+| `theme-updated` | The call theme changed. |
+| `show-local-video-changed` | The local video tile visibility changed. |
+| `custom-button-click` | A custom tray button was clicked. |
+| `sidebar-view-changed` | The sidebar panel changed. |
+| `fullscreen` | The call entered fullscreen. |
+| `exited-fullscreen` | The call exited fullscreen. |
+| `pip-started` | Picture-in-picture mode started. |
+| `pip-stopped` | Picture-in-picture mode stopped. |
+
+### Settings
+
+| Event | Description |
+|-------|-------------|
+| `receive-settings-updated` | Receive settings changed. |
+| `input-settings-updated` | Input (camera/mic processor) settings changed. |
+| `send-settings-updated` | Send (encoding) settings changed. |
+
+### Audio levels
+
+| Event | Description |
+|-------|-------------|
+| `local-audio-level` | Periodic audio level report for the local participant. |
+| `remote-participants-audio-level` | Periodic audio level report for all remote participants. |
+
+### Dial-in
+
+| Event | Description |
+|-------|-------------|
+| `dialin-ready` | The SIP endpoint for dial-in is ready. |
+| `dialin-connected` | A dial-in caller connected. |
+| `dialin-error` | A dial-in error occurred. |
+| `dialin-stopped` | A dial-in session ended. |
+| `dialin-warning` | A non-fatal dial-in warning. |
+
+### Dial-out
+
+| Event | Description |
+|-------|-------------|
+| `dialout-connected` | A dial-out session connected. |
+| `dialout-answered` | A dial-out call was answered. |
+| `dialout-error` | A dial-out error occurred. |
+| `dialout-stopped` | A dial-out session ended. |
+| `dialout-warning` | A non-fatal dial-out warning. |
+
+### Meeting session
+
+| Event | Description |
+|-------|-------------|
+| `meeting-session-updated` | **Deprecated.** Use `meeting-session-summary-updated` instead. |
+| `meeting-session-summary-updated` | The meeting session summary (ID) changed. |
+| `meeting-session-state-updated` | The shared meeting session state data changed. |
+
+### Remote media player
+
+| Event | Description |
+|-------|-------------|
+| `remote-media-player-started` | A remote media player started. |
+| `remote-media-player-updated` | A remote media player state changed. |
+| `remote-media-player-stopped` | A remote media player stopped. |
+
+### Mouse and touch (iframe only)
+
+These events are forwarded from the Daily iframe and only fire when using `Daily.wrap()` or `Daily.createFrame()`.
+
+| Event | Description |
+|-------|-------------|
+| `click` | Mouse click inside the iframe. |
+| `mousedown` | Mouse button pressed inside the iframe. |
+| `mouseup` | Mouse button released inside the iframe. |
+| `mouseover` | Mouse moved over an element inside the iframe. |
+| `mousemove` | Mouse moved inside the iframe. |
+| `touchstart` | Touch began inside the iframe. |
+| `touchmove` | Touch moved inside the iframe. |
+| `touchend` | Touch ended inside the iframe. |

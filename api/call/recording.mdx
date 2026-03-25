@@ -1,0 +1,269 @@
+---
+title: "Recording Methods"
+description: "Start, update, and stop cloud, local, and raw-track recordings of a Daily call."
+---
+
+## startRecording()
+
+Start recording the call.
+
+```typescript
+startRecording(options?: DailyStreamingOptions<'recording', 'start'>): void
+```
+
+<ParamField path="options" type="DailyStreamingOptions">
+  Recording configuration options.
+
+  <Expandable title="Recording options">
+    <ParamField path="type" type="string">
+      Recording type. One of:
+      - `'cloud'` — Composite recording stored on Daily's servers (default)
+      - `'raw-tracks'` — Individual raw media track recordings
+      - `'local'` — Local browser recording (call object mode only)
+      - `'cloud-audio-only'` — Audio-only cloud recording
+    </ParamField>
+    <ParamField path="layout" type="DailyStreamingLayoutConfig">
+      Composite layout configuration. See [Layout configs](#layout-configs) below.
+    </ParamField>
+    <ParamField path="width" type="number">
+      Output width in pixels (composite recordings).
+    </ParamField>
+    <ParamField path="height" type="number">
+      Output height in pixels (composite recordings).
+    </ParamField>
+    <ParamField path="fps" type="number">
+      Output frame rate (composite recordings).
+    </ParamField>
+    <ParamField path="videoBitrate" type="number">
+      Output video bitrate in kbps.
+    </ParamField>
+    <ParamField path="audioBitrate" type="number">
+      Output audio bitrate in kbps.
+    </ParamField>
+    <ParamField path="minIdleTimeOut" type="number">
+      Minimum seconds of idle time before the recording worker stops automatically.
+    </ParamField>
+    <ParamField path="maxDuration" type="number">
+      Maximum recording duration in seconds.
+    </ParamField>
+    <ParamField path="backgroundColor" type="string">
+      Background color for the composite output (hex string, e.g. `'#000000'`).
+    </ParamField>
+    <ParamField path="instanceId" type="string">
+      A unique identifier for this recording instance. Required when running multiple simultaneous recordings.
+    </ParamField>
+    <ParamField path="dataOutputs" type="string[]">
+      Additional data output destinations.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+---
+
+## updateRecording()
+
+Update the layout or other settings of an in-progress recording.
+
+```typescript
+updateRecording(options: {
+  layout?: DailyStreamingLayoutConfig<'update'>;
+  instanceId?: string;
+}): void
+```
+
+<ParamField path="options.layout" type="DailyStreamingLayoutConfig">
+  New layout configuration to apply. See [Layout configs](#layout-configs).
+</ParamField>
+
+<ParamField path="options.instanceId" type="string">
+  The `instanceId` of the recording to update, if running multiple instances.
+</ParamField>
+
+---
+
+## stopRecording()
+
+Stop a recording.
+
+```typescript
+stopRecording(options?: { instanceId: string }): void
+```
+
+<ParamField path="options.instanceId" type="string">
+  The `instanceId` of the recording to stop. When omitted, stops the default recording instance.
+</ParamField>
+
+---
+
+## Layout configs
+
+The `layout` option controls how participants are composited in cloud and raw-tracks recordings.
+
+### Default layout
+
+```typescript
+interface DailyStreamingDefaultLayoutConfig {
+  preset: 'default';
+  max_cam_streams?: number;           // Max simultaneous camera tiles
+  participants?: DailyStreamingParticipantsConfig;
+}
+```
+
+### Single participant
+
+Show only one participant full-screen.
+
+```typescript
+interface DailyStreamingSingleParticipantLayoutConfig {
+  preset: 'single-participant';
+  session_id: string;                 // Session ID of the participant to show
+}
+```
+
+### Active participant
+
+Always show the currently speaking participant.
+
+```typescript
+interface DailyStreamingActiveParticipantLayoutConfig {
+  preset: 'active-participant';
+  participants?: DailyStreamingParticipantsConfig;
+}
+```
+
+### Portrait
+
+Optimized for vertical/portrait output.
+
+```typescript
+interface DailyStreamingPortraitLayoutConfig {
+  preset: 'portrait';
+  variant?: 'vertical' | 'inset';
+  max_cam_streams?: number;
+  participants?: DailyStreamingParticipantsConfig;
+}
+```
+
+### Audio only
+
+Record audio without any video tracks.
+
+```typescript
+interface DailyStreamingAudioOnlyLayoutConfig {
+  preset: 'audio-only';
+  participants?: DailyStreamingParticipantsConfig;
+}
+```
+
+### Raw tracks audio only
+
+```typescript
+interface DailyStreamingRawTracksAudioOnlyLayoutConfig {
+  preset: 'raw-tracks-audio-only';
+}
+```
+
+### Custom
+
+Use a custom compositor.
+
+```typescript
+interface DailyStartStreamingCustomLayoutConfig {
+  preset: 'custom';
+  composition_id?: string;            // Custom compositor ID (start only)
+  session_assets?: Record<string, string>; // Assets to load (start only)
+  participants?: DailyStreamingParticipantsConfig;
+  composition_params?: Record<string, boolean | number | string>;
+}
+```
+
+### Participants config
+
+```typescript
+interface DailyStreamingParticipantsConfig {
+  video?: string[];   // Session IDs of participants to include in video
+  audio?: string[];   // Session IDs of participants to include in audio
+  sort?: 'active';    // Sort by active speaker
+}
+```
+
+---
+
+## Events
+
+| Event | Payload | Description |
+|---|---|---|
+| `recording-started` | `{ local?, recordingId?, startedBy?, type?, layout?, instanceId? }` | Recording has started |
+| `recording-stopped` | `{ instanceId? }` | Recording has stopped |
+| `recording-error` | `{ errorMsg, instanceId?, actionTraceId? }` | A recording error occurred |
+| `recording-upload-completed` | — | Cloud recording upload finished |
+| `recording-stats` | — | Periodic recording statistics |
+| `recording-data` | `{ data: Uint8Array, finished: boolean }` | Local recording data chunk |
+
+---
+
+## Examples
+
+<CodeGroup>
+
+```javascript Cloud recording
+// Start a cloud recording with the default layout
+call.startRecording({ type: 'cloud' });
+
+call.on('recording-started', (e) => {
+  console.log('Recording started:', e.recordingId);
+});
+
+call.on('recording-stopped', () => {
+  console.log('Recording stopped');
+});
+
+// Stop recording
+call.stopRecording();
+```
+
+```javascript Active speaker layout
+call.startRecording({
+  type: 'cloud',
+  layout: {
+    preset: 'active-participant',
+  },
+  width: 1280,
+  height: 720,
+  fps: 30,
+});
+```
+
+```javascript Multiple recordings
+// Start two simultaneous recordings with different layouts
+call.startRecording({
+  instanceId: 'grid-recording',
+  layout: { preset: 'default', max_cam_streams: 9 },
+});
+
+call.startRecording({
+  instanceId: 'speaker-recording',
+  layout: { preset: 'active-participant' },
+});
+
+// Stop one of them
+call.stopRecording({ instanceId: 'grid-recording' });
+```
+
+```javascript Update layout mid-recording
+call.startRecording({ type: 'cloud' });
+
+// Later, switch to single-participant layout
+call.updateRecording({
+  layout: {
+    preset: 'single-participant',
+    session_id: 'presenter-session-id',
+  },
+});
+```
+
+</CodeGroup>
+
+<Note>
+  Cloud recording requires the room to have recording enabled. Set `enable_recording` in your Daily API room configuration or meeting token.
+</Note>

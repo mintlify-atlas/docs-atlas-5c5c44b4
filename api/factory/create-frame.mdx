@@ -1,0 +1,152 @@
+---
+title: "createFrame()"
+description: "Create a Daily call iframe and append it to the DOM. This is the standard embedded-iframe approach for adding a video call to your page."
+---
+
+`DailyIframe.createFrame()` creates an `<iframe>` element, sets its `allow` attribute for media permissions, appends it to a parent element (or `document.body`), and returns a `DailyCall` instance bound to that iframe.
+
+## Signatures
+
+```typescript
+// Append to a specific parent element
+DailyIframe.createFrame(
+  parentElement: HTMLElement,
+  properties?: DailyFactoryOptions
+): DailyCall
+
+// Append to document.body
+DailyIframe.createFrame(properties?: DailyFactoryOptions): DailyCall
+```
+
+<Note>
+  This method is not supported in React Native environments.
+</Note>
+
+## Parameters
+
+<ParamField path="parentElement" type="HTMLElement">
+  The DOM element to append the iframe to. When omitted, the iframe is appended to `document.body` and positioned fixed in the bottom-right corner.
+</ParamField>
+
+<ParamField path="properties" type="DailyFactoryOptions">
+  Configuration options. In addition to all [DailyCallOptions](/api/call/join-leave) and [DailyFactoryOptions](/api/factory/create-call-object) fields, the following are particularly relevant here:
+
+  <Expandable title="Frame-specific properties">
+    <ParamField path="iframeStyle" type="Partial<CSSStyleDeclaration>">
+      CSS styles to apply directly to the created `<iframe>` element. Overrides the default positioning styles.
+
+      **Default when appended to `document.body`:**
+      ```css
+      position: fixed;
+      border: 1px solid black;
+      background-color: white;
+      width: 375px;
+      height: 450px;
+      right: 1em;
+      bottom: 1em;
+      ```
+
+      **Default when appended to a custom parent element:**
+      ```css
+      border: 0;
+      width: 100%;
+      height: 100%;
+      ```
+    </ParamField>
+
+    <ParamField path="customLayout" type="boolean">
+      Set to `true` to use `custom-v1` layout mode, which lets you control the call UI via CSS.
+    </ParamField>
+
+    <ParamField path="url" type="string">
+      The Daily room URL. Can also be passed later in `join()`.
+    </ParamField>
+
+    <ParamField path="token" type="string">
+      A Daily meeting token.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+## Return value
+
+Returns a [`DailyCall`](/api/call/join-leave) instance. The iframe is appended to the DOM immediately and removed automatically when `destroy()` is called.
+
+## Iframe `allow` attribute
+
+The created iframe's `allow` attribute is set to:
+
+```
+microphone; camera; autoplay; display-capture; screen-wake-lock; compute-pressure;
+```
+
+This grants the necessary browser permissions for microphone, camera, screen sharing, and related features.
+
+## Examples
+
+<CodeGroup>
+
+```javascript Append to document.body
+import Daily from '@daily-co/daily-js';
+
+// Creates a fixed 375x450px frame in the bottom-right corner
+const callFrame = Daily.createFrame({
+  url: 'https://your-domain.daily.co/room-name',
+  showLeaveButton: true,
+});
+
+await callFrame.join();
+```
+
+```javascript Append to a custom parent element
+import Daily from '@daily-co/daily-js';
+
+const container = document.getElementById('call-container');
+
+// Fills the container with a 100% width/height iframe
+const callFrame = Daily.createFrame(container, {
+  url: 'https://your-domain.daily.co/room-name',
+});
+
+await callFrame.join();
+```
+
+```javascript Custom iframe style
+import Daily from '@daily-co/daily-js';
+
+const callFrame = Daily.createFrame({
+  iframeStyle: {
+    position: 'fixed',
+    top: '0',
+    left: '0',
+    width: '100%',
+    height: '100%',
+    border: '0',
+    zIndex: '9999',
+  },
+  url: 'https://your-domain.daily.co/room-name',
+});
+
+await callFrame.join();
+```
+
+```javascript Cleanup on leave
+import Daily from '@daily-co/daily-js';
+
+const callFrame = Daily.createFrame({
+  url: 'https://your-domain.daily.co/room-name',
+});
+
+callFrame.on('left-meeting', async () => {
+  // destroy() removes the iframe from the DOM
+  await callFrame.destroy();
+});
+
+await callFrame.join();
+```
+
+</CodeGroup>
+
+<Tip>
+  If the iframe constructor throws, `createFrame()` automatically removes the element from the DOM before re-throwing the error, preventing orphaned elements.
+</Tip>

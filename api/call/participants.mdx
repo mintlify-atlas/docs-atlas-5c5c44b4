@@ -1,0 +1,378 @@
+---
+title: "Participant Methods"
+description: "Inspect and manage participants in a Daily call, including waiting room controls, access management, and session data."
+---
+
+## participants()
+
+Returns a snapshot of all current participants.
+
+```typescript
+participants(): DailyParticipantsObject
+```
+
+### Return value
+
+An object with `local` for the local participant and additional keys for each remote participant, where each key is the participant's `session_id`.
+
+```typescript
+interface DailyParticipantsObject {
+  local: DailyParticipant;
+  [sessionId: string]: DailyParticipant;
+}
+```
+
+<Expandable title="DailyParticipant fields">
+  <ResponseField name="session_id" type="string">
+    Unique identifier for the participant's session.
+  </ResponseField>
+  <ResponseField name="user_id" type="string">
+    Persistent user identifier (from the meeting token, if present).
+  </ResponseField>
+  <ResponseField name="user_name" type="string">
+    Display name.
+  </ResponseField>
+  <ResponseField name="userData" type="unknown">
+    Custom data attached to the participant.
+  </ResponseField>
+  <ResponseField name="local" type="boolean">
+    `true` for the local participant.
+  </ResponseField>
+  <ResponseField name="owner" type="boolean">
+    `true` if the participant is a meeting owner.
+  </ResponseField>
+  <ResponseField name="joined_at" type="Date">
+    When the participant joined.
+  </ResponseField>
+  <ResponseField name="tracks" type="DailyParticipantTracks">
+    Track states for `audio`, `video`, `screenAudio`, `screenVideo`. Each track has `subscribed`, `state`, and optionally `track` (the live `MediaStreamTrack` when state is `'playable'`) and `persistentTrack`.
+  </ResponseField>
+  <ResponseField name="permissions" type="DailyParticipantPermissions">
+    `hasPresence`, `canSend`, `canReceive`, `canAdmin` permission sets.
+  </ResponseField>
+  <ResponseField name="networkQualityState" type="string">
+    `'good'` | `'warning'` | `'bad'` | `'unknown'`
+  </ResponseField>
+</Expandable>
+
+### Example
+
+```javascript
+const participants = call.participants();
+console.log('Local user:', participants.local.user_name);
+
+Object.entries(participants).forEach(([id, p]) => {
+  if (!p.local) {
+    console.log(`Remote: ${p.user_name}, video: ${p.tracks.video.state}`);
+  }
+});
+```
+
+---
+
+## participantCounts()
+
+Returns aggregate participant counts.
+
+```typescript
+participantCounts(): DailyParticipantCounts
+```
+
+### Return value
+
+<ResponseField name="present" type="number">
+  Number of participants visible to the local participant.
+</ResponseField>
+<ResponseField name="hidden" type="number">
+  Number of participants without presence (hidden participants).
+</ResponseField>
+
+---
+
+## updateParticipant()
+
+Update a single participant's state.
+
+```typescript
+updateParticipant(
+  sessionId: string,
+  updates: DailyParticipantUpdateOptions
+): DailyCall
+```
+
+<ParamField path="sessionId" type="string" required>
+  The target participant's `session_id`. Use `'local'` to update the local participant.
+</ParamField>
+
+<ParamField path="updates" type="DailyParticipantUpdateOptions" required>
+  <Expandable title="DailyParticipantUpdateOptions fields">
+    <ParamField path="setAudio" type="boolean">
+      Mute or unmute the participant's microphone (local only, or remote with owner permissions).
+    </ParamField>
+    <ParamField path="setVideo" type="boolean">
+      Enable or disable the participant's camera.
+    </ParamField>
+    <ParamField path="setScreenShare" type="false">
+      Stop a remote participant's screen share. Must be `false`.
+    </ParamField>
+    <ParamField path="setSubscribedTracks" type="DailyTrackSubscriptionOptions">
+      Control which tracks you subscribe to for this participant. Can be `true`, `false`, `'staged'`, `'avatar'`, or an object with per-track settings (`audio`, `video`, `screenAudio`, `screenVideo`, `custom`).
+    </ParamField>
+    <ParamField path="eject" type="true">
+      Remove the participant from the meeting (requires owner permissions).
+    </ParamField>
+    <ParamField path="updatePermissions" type="DailyParticipantPermissionsUpdate">
+      Update the participant's permissions (`hasPresence`, `canSend`, `canReceive`, `canAdmin`).
+    </ParamField>
+    <ParamField path="styles" type="DailyParticipantCss">
+      Apply CSS to the participant's video tile (iframe mode only). Supports `cam.div`, `cam.video`, `screen.div`, `screen.video`.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+Returns the `DailyCall` instance for chaining.
+
+### Example
+
+```javascript
+// Mute a remote participant (requires owner permissions)
+call.updateParticipant('session-id-here', { setAudio: false });
+
+// Stop subscribing to a participant's video
+call.updateParticipant('session-id-here', {
+  setSubscribedTracks: { video: false, audio: true },
+});
+```
+
+---
+
+## updateParticipants()
+
+Update multiple participants in a single call.
+
+```typescript
+updateParticipants(updates: {
+  [sessionId: string]: DailyParticipantUpdateOptions;
+}): DailyCall
+```
+
+```javascript
+call.updateParticipants({
+  'session-id-1': { setAudio: false },
+  'session-id-2': { setVideo: false },
+});
+```
+
+---
+
+## waitingParticipants()
+
+Returns participants currently in the waiting room (lobby).
+
+```typescript
+waitingParticipants(): { [id: string]: DailyWaitingParticipant }
+```
+
+<Expandable title="DailyWaitingParticipant fields">
+  <ResponseField name="id" type="string">
+    Participant identifier.
+  </ResponseField>
+  <ResponseField name="name" type="string">
+    Display name.
+  </ResponseField>
+  <ResponseField name="awaitingAccess" type="SpecifiedDailyAccess">
+    The access level they are requesting.
+  </ResponseField>
+</Expandable>
+
+---
+
+## updateWaitingParticipant()
+
+Grant or deny access for a single waiting participant.
+
+```typescript
+updateWaitingParticipant(
+  id: string,
+  updates: DailyWaitingParticipantUpdateOptions
+): Promise<{ id: string }>
+```
+
+<ParamField path="id" type="string" required>
+  The waiting participant's ID.
+</ParamField>
+
+<ParamField path="updates.grantRequestedAccess" type="boolean">
+  `true` to let them in, `false` to deny.
+</ParamField>
+
+---
+
+## updateWaitingParticipants()
+
+Grant or deny access for multiple waiting participants at once.
+
+```typescript
+updateWaitingParticipants(updates: {
+  [id: string]: DailyWaitingParticipantUpdateOptions;
+}): Promise<{ ids: string[] }>
+```
+
+```javascript
+// Admit all waiting participants
+const waiting = call.waitingParticipants();
+const updates = Object.fromEntries(
+  Object.keys(waiting).map((id) => [id, { grantRequestedAccess: true }])
+);
+await call.updateWaitingParticipants(updates);
+```
+
+---
+
+## requestAccess()
+
+Request elevated access for the local participant (e.g. to move from the lobby into the meeting).
+
+```typescript
+requestAccess(
+  access: DailyAccessRequest
+): Promise<{ access: DailyAccess; granted: boolean }>
+```
+
+<ParamField path="access" type="DailyAccessRequest" required>
+  <Expandable title="DailyAccessRequest fields">
+    <ParamField path="name" type="string" required>
+      The name to display in the waiting room.
+    </ParamField>
+    <ParamField path="access.level" type="string">
+      The access level being requested. Currently only `'full'` is supported.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+---
+
+## accessState()
+
+Returns the current access state for the local participant.
+
+```typescript
+accessState(): DailyAccessState
+```
+
+```typescript
+type DailyAccessState = {
+  access: DailyAccess; // 'unknown' | { level: 'none' | 'lobby' | 'full' }
+  awaitingAccess?: SpecifiedDailyAccess;
+};
+```
+
+---
+
+## setUserName()
+
+Update the local participant's display name.
+
+```typescript
+setUserName(
+  name: string,
+  options?: { thisMeetingOnly?: boolean }
+): Promise<{ userName: string }>
+```
+
+<ParamField path="name" type="string" required>
+  The new display name.
+</ParamField>
+
+<ParamField path="options.thisMeetingOnly" type="boolean">
+  When `true`, the name change applies only to the current meeting session.
+</ParamField>
+
+---
+
+## setUserData()
+
+Update the local participant's custom data.
+
+```typescript
+setUserData(data: unknown): Promise<{ userData: unknown }>
+```
+
+The data must be JSON-serializable. Other participants will see the updated value in their `participants()` object after a `participant-updated` event.
+
+---
+
+## meetingSessionSummary()
+
+Returns the current meeting session summary.
+
+```typescript
+meetingSessionSummary(): DailyMeetingSessionSummary
+```
+
+<ResponseField name="id" type="string">
+  The unique meeting session ID. Useful for correlating Daily API recordings and logs.
+</ResponseField>
+
+---
+
+## meetingSessionState()
+
+Returns shared meeting session state visible to all participants.
+
+```typescript
+meetingSessionState(): DailyMeetingSessionState
+```
+
+<ResponseField name="data" type="unknown">
+  Arbitrary shared data set via `setMeetingSessionData()`.
+</ResponseField>
+<ResponseField name="topology" type="string">
+  Current network topology: `'sfu'`, `'peer'`, or `'none'`.
+</ResponseField>
+
+---
+
+## setMeetingSessionData()
+
+Set shared data visible to all participants in the meeting. Fires a `meeting-session-state-updated` event for all participants.
+
+```typescript
+setMeetingSessionData(
+  data: unknown,
+  mergeStrategy?: DailySessionDataMergeStrategy
+): void
+```
+
+<ParamField path="data" type="unknown" required>
+  JSON-serializable data to share with all participants.
+</ParamField>
+
+<ParamField path="mergeStrategy" type="'replace' | 'shallow-merge'">
+  How to merge the new data with the existing session data. Defaults to `'replace'`.
+</ParamField>
+
+```javascript
+// Replace all session data
+call.setMeetingSessionData({ slide: 3, presenting: 'alice' });
+
+// Merge into existing data
+call.setMeetingSessionData({ slide: 4 }, 'shallow-merge');
+```
+
+---
+
+## Participant events
+
+| Event | Description |
+|---|---|
+| `participant-joined` | A new remote participant joined |
+| `participant-updated` | A participant's state changed (tracks, name, etc.) |
+| `participant-left` | A participant left the meeting |
+| `participant-counts-updated` | The aggregate participant counts changed |
+| `waiting-participant-added` | A participant joined the waiting room |
+| `waiting-participant-updated` | A waiting participant's state changed |
+| `waiting-participant-removed` | A waiting participant was admitted or denied |
+| `access-state-updated` | The local participant's access level changed |
+| `meeting-session-state-updated` | Shared session state was updated |
+| `meeting-session-summary-updated` | Session summary was updated |

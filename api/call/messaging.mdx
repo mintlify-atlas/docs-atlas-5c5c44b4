@@ -1,0 +1,561 @@
+---
+title: "Messaging and UI Methods"
+description: "Send in-call messages, manage events, control the call UI, run diagnostics, and access static utilities."
+---
+
+## App messages
+
+### sendAppMessage()
+
+Send an arbitrary JSON message to one or all participants.
+
+```typescript
+sendAppMessage(data: any, to?: string | string[]): DailyCall
+```
+
+<ParamField path="data" type="any" required>
+  JSON-serializable payload to send. Maximum size is controlled by the domain's `max_app_message_size` setting.
+</ParamField>
+
+<ParamField path="to" type="string | string[]">
+  Session ID(s) of recipient participants. Omit or pass `'*'` to broadcast to all participants.
+</ParamField>
+
+Returns the `DailyCall` for chaining.
+
+Other participants receive an `app-message` event:
+
+```typescript
+call.on('app-message', (e) => {
+  console.log('Message from', e.fromId, ':', e.data);
+});
+```
+
+---
+
+## Event handling
+
+### on()
+
+Attach a persistent event listener.
+
+```typescript
+on<T extends DailyEvent>(
+  event: T,
+  handler: (event: DailyEventObject<T>) => void
+): DailyCall
+```
+
+### once()
+
+Attach a one-time event listener that automatically removes itself after firing.
+
+```typescript
+once<T extends DailyEvent>(
+  event: T,
+  handler: (event: DailyEventObject<T>) => void
+): DailyCall
+```
+
+### off()
+
+Remove an event listener.
+
+```typescript
+off<T extends DailyEvent>(
+  event: T,
+  handler: (event: DailyEventObject<T>) => void
+): DailyCall
+```
+
+```javascript
+const onJoined = (e) => console.log('Joined', e.participants);
+call.on('joined-meeting', onJoined);
+
+// Later, remove it
+call.off('joined-meeting', onJoined);
+```
+
+---
+
+## Language
+
+### setDailyLang()
+
+Change the UI language.
+
+```typescript
+setDailyLang(lang: DailyLanguageSetting): DailyCall
+```
+
+<ParamField path="lang" type="DailyLanguageSetting" required>
+  Language code: `da`, `de`, `en`, `es`, `fi`, `fr`, `it`, `jp`, `ka`, `nl`, `no`, `pl`, `pt`, `pt-BR`, `ru`, `sv`, `tr`, or `user` (browser language).
+</ParamField>
+
+Emits `lang-updated` when the language changes.
+
+### getDailyLang()
+
+Returns the current language.
+
+```typescript
+getDailyLang(): Promise<{
+  lang: DailyLanguage;
+  langSetting: DailyLanguageSetting;
+}>
+```
+
+<ResponseField name="lang" type="DailyLanguage">
+  The resolved language code (e.g. `'en'`).
+</ResponseField>
+<ResponseField name="langSetting" type="DailyLanguageSetting">
+  The configured setting (may be `'user'` if browser language is used).
+</ResponseField>
+
+---
+
+## Theme
+
+### setTheme()
+
+Update the Daily prebuilt UI color theme.
+
+```typescript
+setTheme(theme: DailyThemeConfig): Promise<DailyThemeConfig>
+```
+
+<ParamField path="theme" type="DailyThemeConfig" required>
+  A theme object with `colors` for a single theme, or `light`/`dark` for system-adaptive theming. Each `colors` object supports:
+
+  | Key | Description |
+  |---|---|
+  | `accent` | Primary action and focus color |
+  | `accentText` | Text rendered on `accent` |
+  | `background` | Page background |
+  | `backgroundAccent` | Highlighted element background |
+  | `baseText` | Default text color |
+  | `border` | Bordered element color |
+  | `mainAreaBg` | Call main area background |
+  | `mainAreaBgAccent` | Video tile background |
+  | `mainAreaText` | Text in the call main area |
+  | `supportiveText` | Secondary, less-emphasized text |
+
+  All color values must be valid hex strings (e.g. `'#3B82F6'`).
+</ParamField>
+
+```javascript
+await call.setTheme({
+  colors: {
+    accent: '#0056D2',
+    accentText: '#FFFFFF',
+    background: '#F9FAFB',
+  },
+});
+
+// System dark/light mode adaptive
+await call.setTheme({
+  light: {
+    colors: { accent: '#0056D2', background: '#FFFFFF' },
+  },
+  dark: {
+    colors: { accent: '#60A5FA', background: '#111827' },
+  },
+});
+```
+
+### theme()
+
+Returns the current theme configuration.
+
+```typescript
+theme(): DailyThemeConfig
+```
+
+---
+
+## UI visibility
+
+### setShowNamesMode()
+
+Control whether participant names are displayed.
+
+```typescript
+setShowNamesMode(mode: false | 'always' | 'never'): DailyCall
+```
+
+<ParamField path="mode" type="false | 'always' | 'never'" required>
+  `false` — default behavior, `'always'` — always show names, `'never'` — never show names.
+</ParamField>
+
+### setShowLocalVideo()
+
+Show or hide the local participant's own video tile.
+
+```typescript
+setShowLocalVideo(show: boolean): DailyCall
+```
+
+### showLocalVideo()
+
+```typescript
+showLocalVideo(): boolean
+```
+
+### setShowParticipantsBar()
+
+Show or hide the participants sidebar bar.
+
+```typescript
+setShowParticipantsBar(show: boolean): DailyCall
+```
+
+### showParticipantsBar()
+
+```typescript
+showParticipantsBar(): boolean
+```
+
+---
+
+## Active speaker
+
+### setActiveSpeakerMode()
+
+Enable or disable active speaker mode, which maximizes the current speaker's tile.
+
+```typescript
+setActiveSpeakerMode(enabled: boolean): DailyCall
+```
+
+### activeSpeakerMode()
+
+```typescript
+activeSpeakerMode(): boolean
+```
+
+### getActiveSpeaker()
+
+Returns the session ID of the current active speaker.
+
+```typescript
+getActiveSpeaker(): { peerId?: string }
+```
+
+---
+
+## Fullscreen
+
+### requestFullscreen()
+
+Request fullscreen mode for the call frame.
+
+```typescript
+requestFullscreen(): Promise<void>
+```
+
+### exitFullscreen()
+
+Exit fullscreen mode.
+
+```typescript
+exitFullscreen(): void
+```
+
+---
+
+## Sound and sidebar
+
+### setPlayNewParticipantSound()
+
+Control the sound played when a participant joins.
+
+```typescript
+setPlayNewParticipantSound(sound: boolean | number): void
+```
+
+<ParamField path="sound" type="boolean | number">
+  `true` to enable (default), `false` to disable, or a number specifying the volume (0.0–1.0).
+</ParamField>
+
+### getSidebarView()
+
+Returns the currently active sidebar panel.
+
+```typescript
+getSidebarView(): Promise<SidebarView>
+```
+
+### setSidebarView()
+
+Switch the active sidebar panel.
+
+```typescript
+setSidebarView(view: SidebarView): DailyCall
+```
+
+`SidebarView` is `null | 'people' | 'chat' | 'network' | 'breakout' | string`.
+
+```javascript
+call.setSidebarView('chat'); // Open chat
+call.setSidebarView(null);   // Close sidebar
+```
+
+---
+
+## Network configuration
+
+### setProxyUrl()
+
+Set or remove a proxy URL for Daily API traffic.
+
+```typescript
+setProxyUrl(proxyUrl?: string): DailyCall
+```
+
+### setIceConfig()
+
+Update the ICE server configuration.
+
+```typescript
+setIceConfig(iceConfig?: DailyIceConfig): DailyCall
+```
+
+### setNetworkTopology()
+
+Switch between SFU and peer-to-peer topology.
+
+```typescript
+setNetworkTopology(options: {
+  topology: 'sfu' | 'peer';
+}): Promise<{ workerId?: string; error?: string }>
+```
+
+### getNetworkTopology()
+
+```typescript
+getNetworkTopology(): Promise<{
+  topology: 'sfu' | 'peer' | 'none';
+  error?: string;
+}>
+```
+
+---
+
+## Diagnostics
+
+### testCallQuality()
+
+Run a call quality test (SFU-based).
+
+```typescript
+testCallQuality(): Promise<DailyCallQualityTestResults>
+```
+
+Returns a result with `result` (`'good'` | `'warning'` | `'bad'` | `'aborted'` | `'failed'`), `secondsElapsed`, and `data` with network statistics.
+
+### testPeerToPeerCallQuality()
+
+```typescript
+testPeerToPeerCallQuality(options: {
+  videoTrack: MediaStreamTrack;
+  duration?: number;
+}): Promise<DailyP2PCallQualityTestResults>
+```
+
+### testWebsocketConnectivity()
+
+```typescript
+testWebsocketConnectivity(): Promise<DailyWebsocketConnectivityTestResults>
+```
+
+Returns `{ result, passedRegions, failedRegions, abortedRegions }`.
+
+### testNetworkConnectivity()
+
+```typescript
+testNetworkConnectivity(
+  videoTrack: MediaStreamTrack
+): Promise<DailyNetworkConnectivityTestStats>
+```
+
+### getNetworkStats()
+
+Returns current network statistics.
+
+```typescript
+getNetworkStats(): Promise<DailyNetworkStats>
+```
+
+<Expandable title="DailyNetworkStats fields">
+  <ResponseField name="networkState" type="string">
+    `'good'` | `'warning'` | `'bad'` | `'unknown'`
+  </ResponseField>
+  <ResponseField name="networkStateReasons" type="string[]">
+    Reasons for a non-good state: `'sendPacketLoss'`, `'recvPacketLoss'`, `'roundTripTime'`, `'availableOutgoingBitrate'`.
+  </ResponseField>
+  <ResponseField name="stats" type="DailyNetworkStatsData">
+    Latest and worst-case bitrate, packet loss, jitter, and RTT statistics.
+  </ResponseField>
+</Expandable>
+
+### getCpuLoadStats()
+
+Returns current CPU load statistics.
+
+```typescript
+getCpuLoadStats(): Promise<DailyCpuLoadStats>
+```
+
+---
+
+## Telephony
+
+### startDialOut()
+
+Initiate a SIP or PSTN dial-out.
+
+```typescript
+startDialOut(
+  options: DailyStartDialoutOptions
+): Promise<{ session?: DailyDialOutSession }>
+```
+
+Supports SIP (`sipUri`, `displayName`, `userId`, `video`, `codecs`) and phone (`phoneNumber`, `displayName`, `callerId`, `extension`) options.
+
+### stopDialOut()
+
+```typescript
+stopDialOut(options: { sessionId: string }): Promise<void>
+```
+
+### sendDTMF()
+
+Send DTMF tones to a telephony session.
+
+```typescript
+sendDTMF(options: DailySendDtmfOptions): Promise<void>
+```
+
+<ParamField path="options.sessionId" type="string" required>Target session ID.</ParamField>
+<ParamField path="options.tones" type="string" required>DTMF tone string (e.g. `'1234#'`).</ParamField>
+<ParamField path="options.method" type="string">One of `'sip-info'`, `'telephone-event'`, or `'auto'`.</ParamField>
+<ParamField path="options.digitDurationMs" type="number">Duration of each tone in milliseconds.</ParamField>
+
+### sipCallTransfer()
+
+```typescript
+sipCallTransfer(options: DailySipCallTransferOptions): Promise<void>
+```
+
+### sipRefer()
+
+```typescript
+sipRefer(options: DailySipReferOptions): Promise<void>
+```
+
+---
+
+## Utilities
+
+### iframe()
+
+Returns the underlying iframe element, or `null` in call object mode.
+
+```typescript
+iframe(): HTMLIFrameElement | null
+```
+
+### loadCss()
+
+Inject CSS into the Daily iframe.
+
+```typescript
+loadCss(properties: {
+  bodyClass?: string;
+  cssFile?: string;
+  cssText?: string;
+}): DailyCall
+```
+
+### addFakeParticipant()
+
+Add a fake participant for testing layouts.
+
+```typescript
+addFakeParticipant(details?: { aspectRatio: number }): DailyCall
+```
+
+---
+
+## Static utilities
+
+### DailyIframe.supportedBrowser()
+
+Returns browser support information.
+
+```typescript
+DailyIframe.supportedBrowser(): DailyBrowserInfo
+```
+
+<ResponseField name="supported" type="boolean">
+  Whether WebRTC is supported.
+</ResponseField>
+<ResponseField name="mobile" type="boolean">
+  Whether running on a mobile platform.
+</ResponseField>
+<ResponseField name="name" type="string">
+  Browser name.
+</ResponseField>
+<ResponseField name="version" type="string">
+  Browser version.
+</ResponseField>
+<ResponseField name="supportsFullscreen" type="boolean">
+  Whether fullscreen API is available.
+</ResponseField>
+<ResponseField name="supportsScreenShare" type="boolean">
+  Whether screen sharing is supported.
+</ResponseField>
+<ResponseField name="supportsSfu" type="boolean">
+  Whether SFU connections are supported.
+</ResponseField>
+<ResponseField name="supportsVideoProcessing" type="boolean">
+  Whether video processing (background effects) is supported.
+</ResponseField>
+<ResponseField name="supportsAudioProcessing" type="boolean">
+  Whether audio processing (noise cancellation) is supported.
+</ResponseField>
+
+```javascript
+const info = Daily.supportedBrowser();
+if (!info.supported) {
+  alert('Your browser does not support video calls.');
+}
+```
+
+### DailyIframe.version()
+
+Returns the daily-js version string.
+
+```typescript
+DailyIframe.version(): string
+```
+
+### DailyIframe.getCallInstance()
+
+Retrieve an existing call instance by its client ID.
+
+```typescript
+DailyIframe.getCallInstance(callClientId?: string): DailyCall | undefined
+```
+
+<ParamField path="callClientId" type="string">
+  The `callClientId` of the instance to retrieve. When omitted, returns the first (and typically only) existing instance.
+</ParamField>
+
+```javascript
+// In a different module, retrieve the active call
+const call = Daily.getCallInstance();
+if (call) {
+  await call.leave();
+}
+```

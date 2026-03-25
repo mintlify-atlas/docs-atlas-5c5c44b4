@@ -1,0 +1,290 @@
+---
+title: "Live Streaming"
+description: "Stream Daily calls to RTMP destinations, manage multiple streaming endpoints, and control layout in real time."
+---
+
+Daily can push a composed video stream to any RTMP endpoint — YouTube Live, Twitch, a CDN, or your own media server. You can start multiple streaming instances simultaneously and add or remove destinations mid-stream.
+
+## Starting a live stream
+
+```javascript
+// Stream to a single RTMP URL
+call.startLiveStreaming({
+  rtmpUrl: 'rtmps://live.example.com/app/stream-key',
+});
+
+// Stream to multiple destinations at once
+call.startLiveStreaming({
+  endpoints: [
+    { endpoint: 'rtmps://a.ingest.example.com/live/key-1' },
+    { endpoint: 'rtmps://b.ingest.example.com/live/key-2' },
+  ],
+});
+```
+
+## `DailyLiveStreamingOptions`
+
+`startLiveStreaming` accepts all the video composition options from `DailyStreamingOptions` plus RTMP destination fields:
+
+<ParamField path="rtmpUrl" type="string | string[]">
+  One or more RTMP/RTMPS ingest URLs. Mutually exclusive with `endpoints`.
+</ParamField>
+
+<ParamField path="endpoints" type="DailyStreamingEndpoint[]">
+  An array of endpoint objects `{ endpoint: string }`. Preferred over
+  `rtmpUrl` when managing destinations dynamically.
+</ParamField>
+
+<ParamField path="width" type="number">
+  Output width in pixels. Default: `1280`.
+</ParamField>
+
+<ParamField path="height" type="number">
+  Output height in pixels. Default: `720`.
+</ParamField>
+
+<ParamField path="fps" type="number">
+  Frames per second. Default: `30`.
+</ParamField>
+
+<ParamField path="videoBitrate" type="number">
+  Video bitrate in kbps.
+</ParamField>
+
+<ParamField path="audioBitrate" type="number">
+  Audio bitrate in kbps.
+</ParamField>
+
+<ParamField path="minIdleTimeOut" type="number">
+  Seconds of idle time before the stream automatically stops. Default: `60`.
+</ParamField>
+
+<ParamField path="maxDuration" type="number">
+  Maximum stream duration in seconds.
+</ParamField>
+
+<ParamField path="backgroundColor" type="string">
+  Background color for empty areas in the composed frame. CSS hex string.
+</ParamField>
+
+<ParamField path="instanceId" type="string">
+  Identifier for this streaming instance. Required when running multiple
+  simultaneous streams.
+</ParamField>
+
+<ParamField path="layout" type="DailyLiveStreamingLayoutConfig">
+  Participant tile layout for the composed output. See [layout options](#layout-options).
+</ParamField>
+
+## Layout options
+
+Live streaming supports the same layout presets as recording, **excluding** `audio-only` (which is only available for recording). See the [Recording guide](/guides/recording#layout-presets) for the full preset reference.
+
+```javascript
+// Active speaker always fills the frame
+call.startLiveStreaming({
+  rtmpUrl: 'rtmps://live.example.com/app/key',
+  layout: { preset: 'active-participant' },
+});
+
+// Pin one participant
+call.startLiveStreaming({
+  rtmpUrl: 'rtmps://live.example.com/app/key',
+  layout: {
+    preset: 'single-participant',
+    session_id: presenterSessionId,
+  },
+});
+
+// Grid layout, max 6 cameras, sorted by activity
+call.startLiveStreaming({
+  rtmpUrl: 'rtmps://live.example.com/app/key',
+  layout: {
+    preset: 'default',
+    max_cam_streams: 6,
+    participants: { sort: 'active' },
+  },
+});
+```
+
+## Updating the layout mid-stream
+
+Call `updateLiveStreaming()` to switch layouts without interrupting the stream:
+
+```javascript
+// Switch from grid to active-speaker during a presentation
+call.updateLiveStreaming({
+  layout: { preset: 'active-participant' },
+});
+
+// Target a specific streaming instance
+call.updateLiveStreaming({
+  instanceId: 'main-stream',
+  layout: { preset: 'default', max_cam_streams: 4 },
+});
+```
+
+## Adding and removing endpoints
+
+You can add new RTMP destinations to a running stream or remove existing ones without stopping the stream:
+
+```javascript
+// Add a backup destination mid-stream
+call.addLiveStreamingEndpoints({
+  endpoints: [{ endpoint: 'rtmps://backup.cdn.example.com/live/key-3' }],
+});
+
+// Remove an endpoint (the stream continues to other destinations)
+call.removeLiveStreamingEndpoints({
+  endpoints: [{ endpoint: 'rtmps://a.ingest.example.com/live/key-1' }],
+});
+
+// Target a specific streaming instance
+call.addLiveStreamingEndpoints({
+  instanceId: 'main-stream',
+  endpoints: [{ endpoint: 'rtmps://cdn.example.com/live/key-4' }],
+});
+```
+
+<Note>
+  The `endpoints` array passed to `removeLiveStreamingEndpoints` must match the
+  exact endpoint strings used when the endpoints were added.
+</Note>
+
+## Stopping a live stream
+
+```javascript
+// Stop the default streaming instance
+call.stopLiveStreaming();
+
+// Stop a named instance
+call.stopLiveStreaming({ instanceId: 'main-stream' });
+```
+
+## Multiple simultaneous streams
+
+Use `instanceId` to run parallel streams — for example, one high-quality stream to your CDN and a lower-bitrate stream to a social platform:
+
+```javascript
+// High-quality CDN stream
+call.startLiveStreaming({
+  instanceId: 'cdn',
+  rtmpUrl: 'rtmps://cdn.example.com/live/key',
+  width: 1920,
+  height: 1080,
+  videoBitrate: 6000,
+  layout: { preset: 'active-participant' },
+});
+
+// Social media stream at a lower bitrate
+call.startLiveStreaming({
+  instanceId: 'social',
+  rtmpUrl: 'rtmps://live.twitch.tv/app/stream-key',
+  width: 1280,
+  height: 720,
+  videoBitrate: 2500,
+  layout: { preset: 'active-participant' },
+});
+
+// Update only the CDN stream's layout
+call.updateLiveStreaming({
+  instanceId: 'cdn',
+  layout: { preset: 'default', max_cam_streams: 9 },
+});
+```
+
+## Events
+
+### `live-streaming-started`
+
+Fired when the stream reaches the ingest server and starts delivering data.
+
+```javascript
+call.on('live-streaming-started', ({ instanceId, layout }) => {
+  console.log('Stream started. Instance:', instanceId);
+  streamingBadge.hidden = false;
+});
+```
+
+### `live-streaming-updated`
+
+Fired when a streaming endpoint changes state. The `state` field is `'connected'` or `'interrupted'`.
+
+```javascript
+call.on('live-streaming-updated', ({ endpoint, state, instanceId }) => {
+  if (state === 'interrupted') {
+    console.warn(
+      `Stream interrupted on ${endpoint?.endpoint} (instance: ${instanceId})`
+    );
+    showReconnectingBanner();
+  }
+
+  if (state === 'connected') {
+    console.log('Stream reconnected.');
+    hideReconnectingBanner();
+  }
+});
+```
+
+### `live-streaming-stopped`
+
+```javascript
+call.on('live-streaming-stopped', ({ instanceId }) => {
+  console.log('Stream stopped. Instance:', instanceId);
+  streamingBadge.hidden = true;
+});
+```
+
+### `live-streaming-error`
+
+```javascript
+call.on('live-streaming-error', ({ errorMsg, instanceId }) => {
+  console.error('Streaming error:', errorMsg, '— Instance:', instanceId);
+});
+```
+
+## Complete example
+
+```javascript
+const call = Daily.createCallObject();
+await call.join({ url: 'https://your-domain.daily.co/room' });
+
+const RTMP_URL = 'rtmps://live.example.com/app/your-stream-key';
+
+document.getElementById('go-live').onclick = () => {
+  call.startLiveStreaming({
+    instanceId: 'main',
+    rtmpUrl: RTMP_URL,
+    width: 1280,
+    height: 720,
+    fps: 30,
+    videoBitrate: 3000,
+    layout: { preset: 'active-participant' },
+  });
+};
+
+document.getElementById('stop-live').onclick = () => {
+  call.stopLiveStreaming({ instanceId: 'main' });
+};
+
+call.on('live-streaming-started', ({ instanceId }) => {
+  console.log('Live! Instance:', instanceId);
+  document.getElementById('go-live').disabled = true;
+  document.getElementById('stop-live').disabled = false;
+});
+
+call.on('live-streaming-updated', ({ state, endpoint }) => {
+  const status = document.getElementById('stream-status');
+  status.textContent =
+    state === 'connected' ? '● Live' : '⚠ Reconnecting…';
+});
+
+call.on('live-streaming-stopped', () => {
+  document.getElementById('go-live').disabled = false;
+  document.getElementById('stop-live').disabled = true;
+});
+
+call.on('live-streaming-error', ({ errorMsg }) => {
+  alert(`Stream error: ${errorMsg}`);
+});
+```

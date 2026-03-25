@@ -1,0 +1,252 @@
+---
+title: "Participant Types"
+description: "TypeScript interfaces for Daily participants, permissions, waiting rooms, and participant counts."
+---
+
+## DailyParticipant
+
+Represents a single participant in a Daily call. Every participant — local and remote — is described by this interface.
+
+```typescript
+const { local, ...remotes } = call.participants();
+console.log(local.user_name, local.tracks.audio.state);
+```
+
+### Identity and session
+
+<ResponseField name="user_id" type="string" required>
+  Permanent user identifier, set via the meeting token. Stable across sessions for the same user.
+</ResponseField>
+
+<ResponseField name="user_name" type="string" required>
+  Display name for the participant.
+</ResponseField>
+
+<ResponseField name="userData" type="unknown">
+  Arbitrary application data attached to this participant via `call.setUserData()` or the meeting token.
+</ResponseField>
+
+<ResponseField name="session_id" type="string" required>
+  Unique identifier for this specific call session. Changes each time the participant joins.
+</ResponseField>
+
+<ResponseField name="joined_at" type="Date">
+  Timestamp when the participant joined the meeting.
+</ResponseField>
+
+### Status
+
+<ResponseField name="local" type="boolean" required>
+  `true` for the local participant.
+</ResponseField>
+
+<ResponseField name="owner" type="boolean" required>
+  `true` if the participant is a meeting owner (joined with an owner token or granted owner status).
+</ResponseField>
+
+<ResponseField name="record" type="boolean" required>
+  `true` if the participant is being recorded.
+</ResponseField>
+
+<ResponseField name="participantType" type="DailyParticipantTypeValues">
+  Set for non-human participants. One of: `'remote-media-player'`, `'sip-dial-in'`, `'sip-dial-out'`, `'pstn-dial-in'`, `'pstn-dial-out'`, `'unknown'`. Absent for regular human participants.
+</ResponseField>
+
+### Network
+
+<ResponseField name="networkQualityState" type="'good' | 'warning' | 'bad' | 'unknown'">
+  Current network quality assessment for this participant.
+</ResponseField>
+
+<ResponseField name="will_eject_at" type="Date" required>
+  Timestamp after which the participant will be ejected if still in the call. Set by room or token configuration.
+</ResponseField>
+
+### Permissions
+
+<ResponseField name="permissions" type="DailyParticipantPermissions" required>
+  The participant's current set of call permissions.
+  <Expandable title="properties">
+    <ResponseField name="hasPresence" type="boolean" required>
+      Whether this participant appears in others' participant lists.
+    </ResponseField>
+    <ResponseField name="canSend" type="Set<DailyParticipantPermissionsCanSendValues> | boolean" required>
+      Which media types the participant can send. `true` means all; `false` means none. Otherwise a `Set` of allowed types: `'video'`, `'audio'`, `'screenVideo'`, `'screenAudio'`, `'customVideo'`, `'customAudio'`.
+    </ResponseField>
+    <ResponseField name="canReceive" type="DailyParticipantCanReceivePermission" required>
+      Granular receive permissions.
+      <Expandable title="properties">
+        <ResponseField name="base" type="DailyParticipantCanReceiveMediaPermissionFull | boolean" required>
+          Default receive permission. `true` means receive all, `false` means receive nothing. Otherwise an object specifying per-media-type permissions.
+        </ResponseField>
+        <ResponseField name="byUserId" type="object">
+          Overrides keyed by `user_id`. Each value is a partial media permission object or a boolean.
+        </ResponseField>
+        <ResponseField name="byParticipantId" type="object">
+          Overrides keyed by `session_id`. Each value is a partial media permission object or a boolean.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="canAdmin" type="Set<DailyParticipantPermissionsCanAdminValues> | boolean" required>
+      Administrative capabilities. `true` means all; `false` means none. Otherwise a `Set` of: `'participants'`, `'streaming'`, `'transcription'`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Tracks
+
+<ResponseField name="tracks" type="DailyParticipantTracks" required>
+  Track state for every media type this participant may be sending.
+  <Expandable title="properties">
+    <ResponseField name="audio" type="DailyTrackState" required>
+      Microphone track state.
+    </ResponseField>
+    <ResponseField name="video" type="DailyTrackState" required>
+      Camera track state.
+    </ResponseField>
+    <ResponseField name="screenAudio" type="DailyTrackState" required>
+      Screen share audio track state.
+    </ResponseField>
+    <ResponseField name="screenVideo" type="DailyTrackState" required>
+      Screen share video track state.
+    </ResponseField>
+    <ResponseField name="rmpAudio" type="DailyTrackState">
+      Remote media player audio track state.
+    </ResponseField>
+    <ResponseField name="rmpVideo" type="DailyTrackState">
+      Remote media player video track state.
+    </ResponseField>
+    <ResponseField name="[customTrackKey]" type="DailyTrackState">
+      Custom track state for any custom tracks published by this participant.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Deprecated fields
+
+<Warning>
+  The following fields are deprecated and will be removed in a future version.
+</Warning>
+
+| Field | Replacement |
+|-------|-------------|
+| `audio` | `tracks.audio.state !== 'off'` |
+| `video` | `tracks.video.state !== 'off'` |
+| `screen` | `tracks.screenVideo.state !== 'off'` |
+| `audioTrack` | `tracks.audio.persistentTrack` |
+| `videoTrack` | `tracks.video.persistentTrack` |
+| `screenVideoTrack` | `tracks.screenVideo.persistentTrack` |
+| `screenAudioTrack` | `tracks.screenAudio.persistentTrack` |
+| `cam_info` | `tracks.video` |
+| `screen_info` | `tracks.screenVideo` |
+| `networkThreshold` | `networkQualityState` |
+
+---
+
+## DailyParticipantsObject
+
+The full participant map returned by `call.participants()` and the `joined-meeting` event.
+
+```typescript
+interface DailyParticipantsObject {
+  local: DailyParticipant;
+  [session_id: string]: DailyParticipant;
+}
+```
+
+<ResponseField name="local" type="DailyParticipant" required>
+  The local participant. Always present.
+</ResponseField>
+
+<ResponseField name="[session_id]" type="DailyParticipant">
+  Remote participants, keyed by their `session_id`.
+</ResponseField>
+
+---
+
+## DailyParticipantCounts
+
+Returned by `call.participantCounts()` and the `participant-counts-updated` event.
+
+<ResponseField name="present" type="number" required>
+  Number of participants currently in the meeting.
+</ResponseField>
+
+<ResponseField name="hidden" type="number" required>
+  Number of participants in the lobby / waiting room.
+</ResponseField>
+
+---
+
+## DailyWaitingParticipant
+
+Represents a participant in the waiting room (knocking lobby). Delivered in `waiting-participant-*` events and by `call.waitingParticipants()`.
+
+<ResponseField name="id" type="string" required>
+  Unique identifier for the waiting participant.
+</ResponseField>
+
+<ResponseField name="name" type="string" required>
+  Display name provided by the waiting participant.
+</ResponseField>
+
+<ResponseField name="awaitingAccess" type="SpecifiedDailyAccess" required>
+  The access level being requested: `{ level: 'none' | 'lobby' | 'full' }`.
+</ResponseField>
+
+---
+
+## DailyParticipantUpdateOptions
+
+Passed to `call.updateParticipant()` or `call.updateParticipants()` to change another participant's state.
+
+<ParamField path="setAudio" type="boolean">
+  Mute (`false`) or unmute (`true`) the participant's microphone.
+</ParamField>
+
+<ParamField path="setVideo" type="boolean">
+  Disable (`false`) or enable (`true`) the participant's camera.
+</ParamField>
+
+<ParamField path="setScreenShare" type="false">
+  Pass `false` to stop the participant's screen share.
+</ParamField>
+
+<ParamField path="setSubscribedTracks" type="DailyTrackSubscriptionOptions">
+  Update which of this participant's tracks you subscribe to.
+</ParamField>
+
+<ParamField path="eject" type="true">
+  Pass `true` to remove the participant from the call.
+</ParamField>
+
+<ParamField path="updatePermissions" type="DailyParticipantPermissionsUpdate">
+  Partial permissions update. Any provided key overrides the corresponding permission.
+</ParamField>
+
+<ParamField path="styles" type="DailyParticipantCss">
+  CSS overrides for the participant's video tiles (iframe-based calls only).
+  <Expandable title="properties">
+    <ParamField path="cam" type="DailyParticipantStreamCss">
+      CSS for the camera tile. Contains `div`, `overlay`, and `video` sub-objects accepting partial `CSSStyleDeclaration`.
+    </ParamField>
+    <ParamField path="screen" type="DailyParticipantStreamCss">
+      CSS for the screen share tile.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+---
+
+## DailyParticipantTypeValues
+
+Identifies non-human participants.
+
+| Value | Description |
+|-------|-------------|
+| `'remote-media-player'` | A participant representing a remote media player. |
+| `'sip-dial-in'` | A SIP dial-in caller. |
+| `'sip-dial-out'` | A SIP dial-out session. |
+| `'pstn-dial-in'` | A PSTN (phone) dial-in caller. |
+| `'pstn-dial-out'` | A PSTN dial-out session. |
+| `'unknown'` | An unrecognized participant type. |

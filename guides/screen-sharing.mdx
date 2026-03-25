@@ -1,0 +1,256 @@
+---
+title: "Screen Sharing"
+description: "Start, stop, and configure screen sharing in a Daily call, including sharing a pre-captured MediaStream and fine-tuning video quality presets."
+---
+
+Daily wraps the browser's `getDisplayMedia` API to let participants share their screen (or an application window, browser tab, etc.) with other call participants.
+
+## Starting and stopping screen share
+
+```javascript
+// Prompt the user to pick a screen/window/tab
+call.startScreenShare();
+
+// Stop sharing
+call.stopScreenShare();
+```
+
+`startScreenShare()` is non-blocking — the browser's native picker opens asynchronously. Listen for the events described below to know when sharing actually begins or is canceled.
+
+<Warning>
+  Screen sharing requires a secure context (HTTPS or `localhost`). The
+  `getDisplayMedia` API is not available in insecure origins.
+</Warning>
+
+## Options: `DailyStartScreenShare`
+
+Pass a `DailyStartScreenShare` object to control display-media constraints and send-quality settings:
+
+<ParamField path="displayMediaOptions" type="DailyDisplayMediaStreamOptions">
+  Options forwarded directly to `navigator.mediaDevices.getDisplayMedia()`. Use
+  these to request system audio, control surface switching, and more.
+</ParamField>
+
+<ParamField path="screenVideoSendSettings" type="DailyVideoSendSettings | DailyScreenVideoSendSettingsPreset">
+  Controls the video encoding quality for the shared screen. Accepts either a
+  preset string or a custom `DailyVideoSendSettings` object.
+</ParamField>
+
+### `DailyDisplayMediaStreamOptions`
+
+<ParamField path="audio" type="boolean | MediaTrackConstraints">
+  Request system audio in the screen share. Default is browser-dependent.
+</ParamField>
+
+<ParamField path="video" type="boolean | MediaTrackConstraints">
+  Video constraints for the captured surface.
+</ParamField>
+
+<ParamField path="selfBrowserSurface" type="'include' | 'exclude'">
+  Whether to include the current browser tab as a selectable source.
+</ParamField>
+
+<ParamField path="surfaceSwitching" type="'include' | 'exclude'">
+  Whether to show an in-call surface-switching control (Chrome 107+).
+</ParamField>
+
+<ParamField path="systemAudio" type="'include' | 'exclude'">
+  Whether to offer system audio capture in the picker (Windows/Chrome only).
+</ParamField>
+
+```javascript
+call.startScreenShare({
+  displayMediaOptions: {
+    audio: true,
+    video: { frameRate: { ideal: 30, max: 60 } },
+    selfBrowserSurface: 'exclude',
+    systemAudio: 'include',
+  },
+});
+```
+
+## Screen video quality presets
+
+`DailyScreenVideoSendSettingsPreset` provides four named presets optimized for different content types:
+
+| Preset | Best for |
+|---|---|
+| `'default-screen-video'` | General purpose (Daily's default) |
+| `'detail-optimized'` | Text-heavy content — slides, IDEs, documents |
+| `'motion-optimized'` | Video playback, animations, fast UI |
+| `'motion-and-detail-balanced'` | Mixed content such as interactive demos |
+
+```javascript
+// Optimized for sharing a code editor or presentation
+call.startScreenShare({
+  screenVideoSendSettings: 'detail-optimized',
+});
+
+// Optimized for sharing a video
+call.startScreenShare({
+  screenVideoSendSettings: 'motion-optimized',
+});
+```
+
+For full control, pass a `DailyVideoSendSettings` object:
+
+```javascript
+call.startScreenShare({
+  screenVideoSendSettings: {
+    maxQuality: 'high',
+    encodings: {
+      low:  { maxBitrate: 500_000, maxFramerate: 5 },
+      high: { maxBitrate: 4_000_000, maxFramerate: 30 },
+    },
+  },
+});
+```
+
+## Sharing a pre-captured `MediaStream`
+
+If you already have a `MediaStream` — for example, captured with your own `getDisplayMedia()` call or sourced from an Electron `desktopCapturer` — pass it via `DailyStartScreenShareFromStream`:
+
+<ParamField path="mediaStream" type="MediaStream" required>
+  A `MediaStream` whose first video track (and optionally first audio track)
+  will be used as the screen share source. Daily does not call
+  `getDisplayMedia()` in this case.
+</ParamField>
+
+<ParamField path="screenVideoSendSettings" type="DailyVideoSendSettings | DailyScreenVideoSendSettingsPreset">
+  Optional quality preset or custom settings for the provided video track.
+</ParamField>
+
+```javascript
+// Capture the screen yourself
+const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+
+// Hand it to Daily
+call.startScreenShare({ mediaStream: stream });
+```
+
+<Tip>
+  This pattern is useful in Electron apps where `desktopCapturer` provides the
+  source, or when you need to apply transforms to the stream before sharing.
+</Tip>
+
+## Updating screen share state mid-share
+
+Use `updateScreenShare()` to enable or disable the screen video or audio tracks after sharing has started — without stopping and restarting the entire screen share:
+
+```javascript
+// Mute screen audio while keeping screen video active
+call.updateScreenShare({
+  screenVideo: { enabled: true },
+  screenAudio: { enabled: false },
+});
+
+// Re-enable screen audio
+call.updateScreenShare({
+  screenVideo: { enabled: true },
+  screenAudio: { enabled: true },
+});
+```
+
+## Reading local screen share state
+
+```javascript
+const isVideoActive = call.localScreenVideo(); // true if screen video is active
+const isAudioActive = call.localScreenAudio(); // true if screen audio is active
+```
+
+## Events
+
+### `local-screen-share-started`
+
+Fired when the local participant's screen share begins. Useful for updating UI to show a "stop sharing" button.
+
+```javascript
+call.on('local-screen-share-started', () => {
+  stopSharingBtn.hidden = false;
+  startSharingBtn.hidden = true;
+});
+```
+
+### `local-screen-share-stopped`
+
+Fired when screen sharing ends — either because your code called `stopScreenShare()` or because the user clicked the browser's built-in "Stop sharing" button.
+
+```javascript
+call.on('local-screen-share-stopped', () => {
+  stopSharingBtn.hidden = true;
+  startSharingBtn.hidden = false;
+});
+```
+
+### `local-screen-share-canceled`
+
+Fired when the user opens the browser picker but then dismisses it without selecting a source.
+
+```javascript
+call.on('local-screen-share-canceled', () => {
+  console.log('User dismissed the screen share picker.');
+});
+```
+
+### Detecting remote screen shares
+
+Remote screen share tracks arrive via the standard `track-started` / `track-stopped` events with `type === 'screenVideo'` or `type === 'screenAudio'`:
+
+```javascript
+call.on('track-started', ({ participant, track, type }) => {
+  if (type === 'screenVideo' && !participant.local) {
+    const video = document.createElement('video');
+    video.srcObject = new MediaStream([track]);
+    video.autoplay = true;
+    document.getElementById('screen-container').append(video);
+  }
+});
+
+call.on('track-stopped', ({ participant, type }) => {
+  if (type === 'screenVideo' && !participant?.local) {
+    document.getElementById('screen-container').innerHTML = '';
+  }
+});
+```
+
+## Complete example
+
+```javascript
+const call = Daily.createCallObject();
+await call.join({ url: 'https://your-domain.daily.co/room' });
+
+const startBtn = document.getElementById('start-share');
+const stopBtn  = document.getElementById('stop-share');
+
+startBtn.onclick = () => {
+  call.startScreenShare({
+    displayMediaOptions: { audio: true, selfBrowserSurface: 'exclude' },
+    screenVideoSendSettings: 'detail-optimized',
+  });
+};
+
+stopBtn.onclick = () => call.stopScreenShare();
+
+call.on('local-screen-share-started', () => {
+  startBtn.disabled = true;
+  stopBtn.disabled = false;
+});
+
+call.on('local-screen-share-stopped', () => {
+  startBtn.disabled = false;
+  stopBtn.disabled = true;
+});
+
+call.on('local-screen-share-canceled', () => {
+  console.log('Picker was dismissed.');
+});
+```
+
+## Browser compatibility
+
+`getDisplayMedia` is supported in Chrome 72+, Firefox 66+, Edge 79+, and Safari 13+. System audio capture is currently limited to Chrome on Windows and ChromeOS.
+
+<Note>
+  Safari does not support capturing system audio via `getDisplayMedia`. The
+  `audio` option will be ignored on Safari.
+</Note>

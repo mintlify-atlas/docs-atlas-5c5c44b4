@@ -1,0 +1,330 @@
+---
+title: "Participant Events"
+description: "Events fired when participants join, leave, or update their state in a Daily call."
+---
+
+Participant events track who is in the call and their current state. Use them to build participant lists, lobby queues, and access-gating flows.
+
+## joined-meeting
+
+Fired when the **local** participant has successfully joined the meeting. Includes the full snapshot of all current participants.
+
+```typescript
+call.on('joined-meeting', (event) => {
+  const { local, ...remotes } = event.participants;
+  console.log('Joined as', local.user_name);
+  console.log('Remote participants:', Object.keys(remotes).length);
+});
+```
+
+### Payload
+
+<ResponseField name="action" type="'joined-meeting'" required>
+  Always `'joined-meeting'`.
+</ResponseField>
+
+<ResponseField name="callClientId" type="string" required>
+  ID of the `DailyCall` instance that emitted the event.
+</ResponseField>
+
+<ResponseField name="participants" type="DailyParticipantsObject" required>
+  Map of all current participants. The `local` key is always present. Other keys are participant `session_id` strings.
+  <Expandable title="properties">
+    <ResponseField name="local" type="DailyParticipant" required>
+      The local participant.
+    </ResponseField>
+    <ResponseField name="[session_id]" type="DailyParticipant">
+      Each remote participant, keyed by their `session_id`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+## participant-joined
+
+Fired when a **remote** participant joins the meeting.
+
+```typescript
+call.on('participant-joined', (event) => {
+  console.log(event.participant.user_name, 'joined');
+});
+```
+
+### Payload
+
+<ResponseField name="action" type="'participant-joined'" required>
+  Always `'participant-joined'`.
+</ResponseField>
+
+<ResponseField name="callClientId" type="string" required>
+  ID of the `DailyCall` instance.
+</ResponseField>
+
+<ResponseField name="participant" type="DailyParticipant" required>
+  The participant who joined. See [DailyParticipant](/api/types/participant#dailyparticipant).
+</ResponseField>
+
+---
+
+## participant-updated
+
+Fired whenever a participant's state changes — for example when they mute/unmute, enable/disable their camera, or their permissions change. Fires for both local and remote participants.
+
+```typescript
+call.on('participant-updated', (event) => {
+  const { participant } = event;
+  console.log(
+    participant.user_name,
+    '— audio:', participant.tracks.audio.state,
+    '— video:', participant.tracks.video.state
+  );
+});
+```
+
+### Payload
+
+<ResponseField name="action" type="'participant-updated'" required>
+  Always `'participant-updated'`.
+</ResponseField>
+
+<ResponseField name="callClientId" type="string" required>
+  ID of the `DailyCall` instance.
+</ResponseField>
+
+<ResponseField name="participant" type="DailyParticipant" required>
+  The updated participant snapshot.
+</ResponseField>
+
+---
+
+## participant-left
+
+Fired when a **remote** participant leaves the meeting.
+
+```typescript
+call.on('participant-left', (event) => {
+  console.log(event.participant.user_name, 'left, reason:', event.reason);
+});
+```
+
+### Payload
+
+<ResponseField name="action" type="'participant-left'" required>
+  Always `'participant-left'`.
+</ResponseField>
+
+<ResponseField name="callClientId" type="string" required>
+  ID of the `DailyCall` instance.
+</ResponseField>
+
+<ResponseField name="participant" type="DailyParticipant" required>
+  The participant who left.
+</ResponseField>
+
+<ResponseField name="reason" type="'hidden' | undefined">
+  Present when the participant left for a specific tracked reason. `'hidden'` means the participant transitioned to a hidden (lobby) state rather than fully leaving. `undefined` for all other departure reasons.
+</ResponseField>
+
+---
+
+## participant-counts-updated
+
+Fired when the number of present or hidden participants changes. Useful for displaying a participant count without maintaining a full participant map.
+
+```typescript
+call.on('participant-counts-updated', (event) => {
+  const { present, hidden } = event.participantCounts;
+  console.log(`${present} present, ${hidden} in lobby`);
+});
+```
+
+### Payload
+
+<ResponseField name="action" type="'participant-counts-updated'" required>
+  Always `'participant-counts-updated'`.
+</ResponseField>
+
+<ResponseField name="callClientId" type="string" required>
+  ID of the `DailyCall` instance.
+</ResponseField>
+
+<ResponseField name="participantCounts" type="DailyParticipantCounts" required>
+  <Expandable title="properties">
+    <ResponseField name="present" type="number" required>
+      Number of participants currently in the call.
+    </ResponseField>
+    <ResponseField name="hidden" type="number" required>
+      Number of participants in the lobby / waiting room.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+## waiting-participant-added
+
+Fired when a participant joins the **waiting room** (requires `enable_knocking` on the room). Handle this event to present an admit/deny UI to meeting owners.
+
+```typescript
+call.on('waiting-participant-added', (event) => {
+  console.log(event.participant.name, 'is waiting to join');
+});
+```
+
+### Payload
+
+<ResponseField name="action" type="'waiting-participant-added'" required>
+  Always `'waiting-participant-added'`.
+</ResponseField>
+
+<ResponseField name="callClientId" type="string" required>
+  ID of the `DailyCall` instance.
+</ResponseField>
+
+<ResponseField name="participant" type="DailyWaitingParticipant" required>
+  <Expandable title="properties">
+    <ResponseField name="id" type="string" required>
+      Unique identifier for the waiting participant.
+    </ResponseField>
+    <ResponseField name="name" type="string" required>
+      Display name provided by the waiting participant.
+    </ResponseField>
+    <ResponseField name="awaitingAccess" type="SpecifiedDailyAccess" required>
+      The access level the participant is requesting. `{ level: 'none' | 'lobby' | 'full' }`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+## waiting-participant-updated
+
+Fired when a waiting participant's state changes, e.g., they update their name before being admitted.
+
+```typescript
+call.on('waiting-participant-updated', (event) => {
+  console.log('Updated waiting participant:', event.participant.name);
+});
+```
+
+### Payload
+
+Identical to `waiting-participant-added` with `action: 'waiting-participant-updated'`.
+
+---
+
+## waiting-participant-removed
+
+Fired when a participant leaves or is removed from the waiting room.
+
+```typescript
+call.on('waiting-participant-removed', (event) => {
+  console.log(event.participant.name, 'left the waiting room');
+});
+```
+
+### Payload
+
+Identical to `waiting-participant-added` with `action: 'waiting-participant-removed'`.
+
+---
+
+## access-state-updated
+
+Fired when the local participant's access level changes (e.g., granted full access from the lobby, or access request updated).
+
+```typescript
+call.on('access-state-updated', (event) => {
+  console.log('Access level:', event.access);
+  if (event.awaitingAccess) {
+    console.log('Awaiting:', event.awaitingAccess.level);
+  }
+});
+```
+
+### Payload
+
+<ResponseField name="action" type="'access-state-updated'" required>
+  Always `'access-state-updated'`.
+</ResponseField>
+
+<ResponseField name="callClientId" type="string" required>
+  ID of the `DailyCall` instance.
+</ResponseField>
+
+<ResponseField name="access" type="DailyAccess" required>
+  Current access level. Either `'unknown'` or `{ level: 'none' | 'lobby' | 'full' }`.
+</ResponseField>
+
+<ResponseField name="awaitingAccess" type="SpecifiedDailyAccess">
+  The access level being requested, if any. Present when the participant is awaiting a response from the host.
+</ResponseField>
+
+---
+
+## meeting-session-summary-updated
+
+Fired when the meeting session summary is available or updated. Use this to retrieve the stable meeting session ID.
+
+```typescript
+call.on('meeting-session-summary-updated', (event) => {
+  console.log('Session ID:', event.meetingSession.id);
+});
+```
+
+### Payload
+
+<ResponseField name="action" type="'meeting-session-summary-updated'" required>
+  Always `'meeting-session-summary-updated'`.
+</ResponseField>
+
+<ResponseField name="callClientId" type="string" required>
+  ID of the `DailyCall` instance.
+</ResponseField>
+
+<ResponseField name="meetingSession" type="DailyMeetingSessionSummary" required>
+  <Expandable title="properties">
+    <ResponseField name="id" type="string" required>
+      The globally unique meeting session identifier.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+## meeting-session-state-updated
+
+Fired when the shared meeting session state changes (set via `call.setMeetingSessionData()`).
+
+```typescript
+call.on('meeting-session-state-updated', (event) => {
+  console.log('State data:', event.meetingSessionState.data);
+  console.log('Topology:', event.meetingSessionState.topology);
+});
+```
+
+### Payload
+
+<ResponseField name="action" type="'meeting-session-state-updated'" required>
+  Always `'meeting-session-state-updated'`.
+</ResponseField>
+
+<ResponseField name="callClientId" type="string" required>
+  ID of the `DailyCall` instance.
+</ResponseField>
+
+<ResponseField name="meetingSessionState" type="DailyMeetingSessionState" required>
+  <Expandable title="properties">
+    <ResponseField name="data" type="unknown" required>
+      Arbitrary shared data set by `call.setMeetingSessionData()`.
+    </ResponseField>
+    <ResponseField name="topology" type="'sfu' | 'peer' | 'none'" required>
+      Current network topology of the meeting.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<Warning>
+  `meeting-session-updated` is deprecated. Use `meeting-session-summary-updated` instead.
+</Warning>

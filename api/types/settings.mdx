@@ -1,0 +1,448 @@
+---
+title: "Settings Types"
+description: "TypeScript interfaces for Daily call options, input/send/receive settings, theme configuration, and advanced config."
+---
+
+## DailyCallOptions
+
+Options passed to `Daily.createCallObject()`, `call.join()`, `call.load()`, or `call.startCamera()`.
+
+### Room and identity
+
+<ParamField path="url" type="string">
+  The Daily room URL to join.
+</ParamField>
+
+<ParamField path="token" type="string">
+  A Daily meeting token granting access and permissions.
+</ParamField>
+
+<ParamField path="userName" type="string">
+  Display name for the local participant.
+</ParamField>
+
+<ParamField path="userData" type="unknown">
+  Arbitrary application data attached to the local participant and broadcast to others.
+</ParamField>
+
+### Media defaults
+
+<ParamField path="startVideoOff" type="boolean">
+  Join with video disabled. Default: `false`.
+</ParamField>
+
+<ParamField path="startAudioOff" type="boolean">
+  Join with audio muted. Default: `false`.
+</ParamField>
+
+<ParamField path="videoSource" type="string | MediaStreamTrack | boolean">
+  Camera device ID, a custom `MediaStreamTrack`, or `false` to disable video entirely.
+</ParamField>
+
+<ParamField path="audioSource" type="string | MediaStreamTrack | boolean">
+  Microphone device ID, a custom `MediaStreamTrack`, or `false` to disable audio entirely.
+</ParamField>
+
+<ParamField path="subscribeToTracksAutomatically" type="boolean">
+  Whether to automatically subscribe to all participant tracks. Default: `true`.
+</ParamField>
+
+### UI (iframe-based calls)
+
+<ParamField path="lang" type="DailyLanguageSetting">
+  UI language. A `DailyLanguage` code (`'en'`, `'de'`, etc.) or `'user'` to follow the participant's browser language.
+</ParamField>
+
+<ParamField path="activeSpeakerMode" type="boolean">
+  Enable active-speaker mode in the UI.
+</ParamField>
+
+<ParamField path="showLeaveButton" type="boolean">
+  Show the Leave button in the call UI.
+</ParamField>
+
+<ParamField path="showParticipantsBar" type="boolean">
+  Show the participants sidebar.
+</ParamField>
+
+<ParamField path="showLocalVideo" type="boolean">
+  Show the local video tile.
+</ParamField>
+
+<ParamField path="showFullscreenButton" type="boolean">
+  Show the fullscreen toggle button.
+</ParamField>
+
+<ParamField path="showUserNameChangeUI" type="boolean">
+  Allow participants to change their display name from within the UI.
+</ParamField>
+
+<ParamField path="iframeStyle" type="Partial<CSSStyleDeclaration>">
+  CSS properties applied directly to the Daily iframe element.
+</ParamField>
+
+<ParamField path="bodyClass" type="string">
+  CSS class name(s) added to the iframe document body.
+</ParamField>
+
+<ParamField path="cssFile" type="string">
+  URL of a CSS file to inject into the iframe.
+</ParamField>
+
+<ParamField path="cssText" type="string">
+  Inline CSS text to inject into the iframe.
+</ParamField>
+
+<ParamField path="customLayout" type="boolean">
+  Use a fully custom layout instead of the Daily prebuilt UI.
+</ParamField>
+
+<ParamField path="customTrayButtons" type="DailyCustomTrayButtons">
+  Custom buttons to add to the call tray. Map of button ID to `DailyCustomTrayButton` config.
+</ParamField>
+
+<ParamField path="customIntegrations" type="DailyCustomIntegrations">
+  Custom iframe integrations shown in the call sidebar or main area.
+</ParamField>
+
+### Theme and layout
+
+<ParamField path="theme" type="DailyThemeConfig">
+  Call theme. Either a single `DailyTheme` or `{ light: DailyTheme, dark: DailyTheme }`.
+</ParamField>
+
+<ParamField path="layoutConfig" type="DailyLayoutConfig">
+  Grid layout configuration.
+  <Expandable title="properties">
+    <ParamField path="grid" type="DailyGridLayoutConfig">
+      <Expandable title="properties">
+        <ParamField path="maxTilesPerPage" type="number">
+          Maximum number of video tiles shown on a single page.
+        </ParamField>
+        <ParamField path="minTilesPerPage" type="number">
+          Minimum number of tiles maintained per page.
+        </ParamField>
+      </Expandable>
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Settings
+
+<ParamField path="receiveSettings" type="DailyReceiveSettings">
+  Initial receive settings. See [DailyReceiveSettings](#dailyreceivesettings).
+</ParamField>
+
+<ParamField path="sendSettings" type="DailySendSettings">
+  Initial send settings. See [DailySendSettings](#dailysendsettings).
+</ParamField>
+
+<ParamField path="inputSettings" type="DailyInputSettings">
+  Initial input settings (camera/mic processors). See [DailyInputSettings](#dailyinputsettings).
+</ParamField>
+
+<ParamField path="dailyConfig" type="DailyAdvancedConfig">
+  Advanced configuration options. See [DailyAdvancedConfig](#dailyadvancedconfig).
+</ParamField>
+
+<ParamField path="aboutClient" type="Record<string, string>">
+  Optional key-value map of client metadata included in call logs (e.g. SDK name and version). Max 10 entries; keys max 64 chars; values max 256 chars.
+</ParamField>
+
+---
+
+## DailyAdvancedConfig
+
+Advanced configuration passed as `dailyConfig` in `DailyCallOptions`. These settings are applied at the call object level.
+
+<ParamField path="avoidEval" type="boolean">
+  Avoid using `eval()` in the Daily bundle. Required for environments with strict CSP.
+</ParamField>
+
+<ParamField path="bundlePathOverride" type="string">
+  Override the path used to locate all Daily bundle files. Useful for self-hosting the Daily bundle.
+</ParamField>
+
+<ParamField path="iceConfig" type="DailyIceConfig">
+  Custom ICE server configuration. See [DailyIceConfig](#dailyiceconfig).
+</ParamField>
+
+<ParamField path="proxyUrl" type="string">
+  Proxy URL to route Daily signaling and media through.
+</ParamField>
+
+<ParamField path="noAutoDefaultDeviceChange" type="boolean">
+  Disable automatic switching to the new default device when the OS default changes.
+</ParamField>
+
+<ParamField path="micAudioMode" type="'music' | 'speech' | DailyMicAudioModeSettings">
+  Audio processing mode for the microphone. `'speech'` (default) optimizes for voice; `'music'` disables speech processing for high-fidelity audio.
+  <Expandable title="DailyMicAudioModeSettings properties">
+    <ParamField path="bitrate" type="number">
+      Target audio bitrate in bps.
+    </ParamField>
+    <ParamField path="stereo" type="boolean">
+      Enable stereo audio encoding.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField path="h264Profile" type="string">
+  H.264 profile level ID string to use for H.264 encoding.
+</ParamField>
+
+<ParamField path="preferH264" type="boolean">
+  Prefer H.264 over VP8 for all video encoding.
+</ParamField>
+
+<ParamField path="preferH264ForCam" type="boolean">
+  Prefer H.264 specifically for camera video.
+</ParamField>
+
+<ParamField path="preferH264ForScreenSharing" type="boolean">
+  Prefer H.264 specifically for screen share video.
+</ParamField>
+
+<ParamField path="keepCamIndicatorLightOn" type="boolean">
+  Keep the camera indicator light on even when the local video is muted. Useful to prevent the OS from releasing the camera device.
+</ParamField>
+
+<ParamField path="alwaysIncludeMicInPermissionPrompt" type="boolean">
+  Always request microphone permission, even in video-only flows.
+</ParamField>
+
+<ParamField path="alwaysIncludeCamInPermissionPrompt" type="boolean">
+  Always request camera permission, even in audio-only flows.
+</ParamField>
+
+<ParamField path="enableIndependentDevicePermissionPrompts" type="boolean">
+  Request camera and microphone permissions with separate browser prompts instead of a combined prompt.
+</ParamField>
+
+<ParamField path="useLegacyVideoProcessor" type="boolean">
+  Use the legacy (pre-WebCodecs) video processor implementation. Not recommended.
+</ParamField>
+
+---
+
+## DailyIceConfig
+
+Custom ICE server configuration for WebRTC connectivity.
+
+<ParamField path="iceServers" type="RTCIceServer[]">
+  Custom STUN/TURN servers to use.
+</ParamField>
+
+<ParamField path="placement" type="'front' | 'back' | 'replace'">
+  How custom servers are combined with Daily's built-in servers:
+  - `'front'` — prepend to Daily's list
+  - `'back'` — append to Daily's list
+  - `'replace'` — use only the provided servers
+</ParamField>
+
+<ParamField path="iceTransportPolicy" type="RTCIceTransportPolicy">
+  Browser `RTCIceTransportPolicy`. Set to `'relay'` to force all traffic through TURN.
+</ParamField>
+
+---
+
+## DailyInputSettings
+
+Configuration for camera and microphone input processing.
+
+<ParamField path="audio" type="DailyInputAudioSettings">
+  Microphone input settings.
+  <Expandable title="properties">
+    <ParamField path="processor" type="DailyInputAudioProcessorSettings">
+      Audio processor configuration.
+      <Expandable title="properties">
+        <ParamField path="type" type="'none' | 'noise-cancellation'" required>
+          `'none'` disables processing; `'noise-cancellation'` enables Daily's built-in noise cancellation.
+        </ParamField>
+      </Expandable>
+    </ParamField>
+    <ParamField path="settings" type="MediaTrackConstraints | DailyCustomTrackSettings">
+      Media constraints or a custom track override.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField path="video" type="DailyInputVideoSettings">
+  Camera input settings.
+  <Expandable title="properties">
+    <ParamField path="processor" type="DailyInputVideoProcessorSettings">
+      Video processor configuration. One of:
+      - `{ type: 'none' }` — disable processing
+      - `{ type: 'background-blur', config: { strength?: number } }` — blur the background
+      - `{ type: 'background-image', config: { url?: string, source?: string | number | ArrayBuffer } }` — replace the background with an image
+      - `{ type: 'face-detection' }` — enable face detection (required for `face-counts-updated` events)
+    </ParamField>
+    <ParamField path="settings" type="MediaTrackConstraints | DailyCustomTrackSettings">
+      Media constraints or a custom track override.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+---
+
+## DailySendSettings
+
+Controls video encoding for outgoing tracks. Passed to `call.updateSendSettings()` or as `sendSettings` in `DailyCallOptions`.
+
+<ParamField path="video" type="DailyCamVideoSendSettings | DailyVideoSendSettingsPreset">
+  Send settings for the camera video track. See presets below.
+</ParamField>
+
+<ParamField path="screenVideo" type="DailyVideoSendSettings | DailyScreenVideoSendSettingsPreset">
+  Send settings for screen share video.
+</ParamField>
+
+<ParamField path="customVideoDefaults" type="DailyVideoSendSettings | DailyVideoSendSettingsPreset">
+  Default send settings applied to all custom video tracks.
+</ParamField>
+
+<ParamField path="[customKey]" type="DailyVideoSendSettings | DailyVideoSendSettingsPreset">
+  Per-track overrides for named custom video tracks.
+</ParamField>
+
+### DailyVideoSendSettings
+
+<ParamField path="maxQuality" type="'low' | 'medium' | 'high'">
+  Maximum quality layer to send.
+</ParamField>
+
+<ParamField path="encodings" type="object">
+  Fine-grained simulcast encoding parameters.
+  <Expandable title="properties">
+    <ParamField path="low" type="RTCRtpEncodingParameters" required>
+      Encoding parameters for the low-quality layer.
+    </ParamField>
+    <ParamField path="medium" type="RTCRtpEncodingParameters">
+      Encoding parameters for the medium-quality layer.
+    </ParamField>
+    <ParamField path="high" type="RTCRtpEncodingParameters">
+      Encoding parameters for the high-quality layer.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### DailyCamVideoSendSettings
+
+Extends `DailyVideoSendSettings` with one additional field:
+
+<ParamField path="allowAdaptiveLayers" type="boolean">
+  Allow Daily to adaptively adjust the number of simulcast layers based on network conditions and receiver count.
+</ParamField>
+
+### DailyVideoSendSettingsPreset
+
+Convenience presets for camera video:
+
+| Preset | Description |
+|--------|-------------|
+| `'default-video'` | Daily's default balanced settings. |
+| `'bandwidth-optimized'` | Minimize bandwidth usage. |
+| `'bandwidth-and-quality-balanced'` | Balance between bandwidth and quality. |
+| `'quality-optimized'` | Maximize video quality. |
+| `'adaptive-2-layers'` | Two-layer simulcast with adaptive switching. |
+| `'adaptive-3-layers'` | Three-layer simulcast with adaptive switching. |
+
+### DailyScreenVideoSendSettingsPreset
+
+Convenience presets for screen share video:
+
+| Preset | Description |
+|--------|-------------|
+| `'default-screen-video'` | Daily's default screen share settings. |
+| `'detail-optimized'` | Optimize for sharp text and UI (lower frame rate). |
+| `'motion-optimized'` | Optimize for smooth motion (higher frame rate). |
+| `'motion-and-detail-balanced'` | Balance between motion and detail. |
+
+---
+
+## DailyReceiveSettings
+
+Controls which video quality layer you receive from each participant.
+
+```typescript
+// Receive medium layer from a specific participant
+await call.updateReceiveSettings({
+  'session-id-123': { video: { layer: 1 } },
+});
+```
+
+<ParamField path="[participantIdOrBase]" type="DailySingleParticipantReceiveSettings">
+  Settings per participant. Use `'base'` as the key to set defaults for all participants.
+  <Expandable title="DailySingleParticipantReceiveSettings">
+    <ParamField path="video" type="DailyVideoReceiveSettings">
+      <Expandable title="properties">
+        <ParamField path="layer" type="number">
+          Simulcast layer index to receive (`0` = lowest quality).
+        </ParamField>
+      </Expandable>
+    </ParamField>
+    <ParamField path="screenVideo" type="DailyVideoReceiveSettings">
+      Receive layer for the screen share video.
+    </ParamField>
+    <ParamField path="[customKey]" type="DailyVideoReceiveSettings">
+      Receive layer for custom video tracks.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+---
+
+## DailyThemeColors
+
+Color palette for the Daily Prebuilt UI theme. All fields are optional CSS color strings.
+
+<ParamField path="accent" type="string">
+  Main theme color. Used for primary actions and keyboard focus indicators.
+</ParamField>
+
+<ParamField path="accentText" type="string">
+  Text color rendered on top of `accent` backgrounds.
+</ParamField>
+
+<ParamField path="background" type="string">
+  Primary background color of the call UI.
+</ParamField>
+
+<ParamField path="backgroundAccent" type="string">
+  Background color for highlighted or secondary elements.
+</ParamField>
+
+<ParamField path="baseText" type="string">
+  Default text color, as rendered on `background` or `backgroundAccent`.
+</ParamField>
+
+<ParamField path="border" type="string">
+  Default border color for bordered UI elements.
+</ParamField>
+
+<ParamField path="mainAreaBg" type="string">
+  Background color of the main video area.
+</ParamField>
+
+<ParamField path="mainAreaBgAccent" type="string">
+  Background color for individual video tiles inside the main area.
+</ParamField>
+
+<ParamField path="mainAreaText" type="string">
+  Text color for labels rendered inside the main video area (e.g., participant names).
+</ParamField>
+
+<ParamField path="supportiveText" type="string">
+  Text color for secondary or less-emphasized text.
+</ParamField>
+
+```typescript
+await call.setTheme({
+  colors: {
+    accent: '#5B4FE9',
+    accentText: '#FFFFFF',
+    background: '#1A1A2E',
+    mainAreaBg: '#16213E',
+  },
+});
+```

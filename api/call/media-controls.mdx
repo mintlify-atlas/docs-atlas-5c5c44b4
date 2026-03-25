@@ -1,0 +1,409 @@
+---
+title: "Media Control Methods"
+description: "Control local audio and video, manage input/output devices, configure send and receive settings, and observe audio levels."
+---
+
+## Audio and video state
+
+### localAudio()
+
+Returns `true` if the local microphone is currently enabled.
+
+```typescript
+localAudio(): boolean
+```
+
+### localVideo()
+
+Returns `true` if the local camera is currently enabled.
+
+```typescript
+localVideo(): boolean
+```
+
+### localScreenAudio()
+
+Returns `true` if the local screen share audio track is active.
+
+```typescript
+localScreenAudio(): boolean
+```
+
+### localScreenVideo()
+
+Returns `true` if the local screen share video track is active.
+
+```typescript
+localScreenVideo(): boolean
+```
+
+---
+
+## setLocalAudio()
+
+Enable or disable the local microphone.
+
+```typescript
+setLocalAudio(
+  enabled: boolean,
+  options?: { forceDiscardTrack: boolean }
+): DailyCall
+```
+
+<ParamField path="enabled" type="boolean" required>
+  `true` to unmute, `false` to mute.
+</ParamField>
+
+<ParamField path="options.forceDiscardTrack" type="boolean">
+  When `true`, fully releases the audio track and hardware resources. The camera indicator light will turn off on supported platforms. Requires re-acquiring the device when unmuting.
+</ParamField>
+
+---
+
+## setLocalVideo()
+
+Enable or disable the local camera.
+
+```typescript
+setLocalVideo(enabled: boolean): DailyCall
+```
+
+---
+
+## startCamera()
+
+Request camera and microphone access before joining a meeting.
+
+```typescript
+startCamera(properties?: DailyCallOptions): Promise<DailyDeviceInfos>
+```
+
+Useful for displaying a pre-join preview or prompting for permissions.
+
+### Return value
+
+<ResponseField name="camera" type="DailyMediaDeviceInfo | {}">
+  The active camera device info, or `{}` if no camera is in use.
+</ResponseField>
+<ResponseField name="mic" type="MediaDeviceInfo | {}">
+  The active microphone device info.
+</ResponseField>
+<ResponseField name="speaker" type="MediaDeviceInfo | {}">
+  The active speaker device info.
+</ResponseField>
+
+---
+
+## Device management
+
+### setInputDevicesAsync()
+
+Switch the active camera or microphone.
+
+```typescript
+setInputDevicesAsync(devices: {
+  audioDeviceId?: string | false | null;
+  audioSource?: MediaStreamTrack | false;
+  videoDeviceId?: string | false | null;
+  videoSource?: MediaStreamTrack | false;
+}): Promise<DailyDeviceInfos>
+```
+
+<ParamField path="devices.audioDeviceId" type="string | false | null">
+  Device ID of the microphone to switch to. `false` or `null` to disable.
+</ParamField>
+<ParamField path="devices.audioSource" type="MediaStreamTrack | false">
+  A custom `MediaStreamTrack` to use as the microphone source.
+</ParamField>
+<ParamField path="devices.videoDeviceId" type="string | false | null">
+  Device ID of the camera to switch to.
+</ParamField>
+<ParamField path="devices.videoSource" type="MediaStreamTrack | false">
+  A custom `MediaStreamTrack` to use as the camera source.
+</ParamField>
+
+### setOutputDeviceAsync()
+
+Switch the active audio output (speaker).
+
+```typescript
+setOutputDeviceAsync(audioDevice: {
+  outputDeviceId: string;
+}): Promise<DailyDeviceInfos>
+```
+
+### getInputDevices()
+
+Returns the currently active input devices.
+
+```typescript
+getInputDevices(): Promise<DailyDeviceInfos>
+```
+
+### enumerateDevices()
+
+List all available media devices.
+
+```typescript
+enumerateDevices(): Promise<{ devices: DailyMediaDeviceInfo[] }>
+```
+
+`DailyMediaDeviceInfo` extends the browser's `MediaDeviceInfo` with an optional `facing` field (`'user'` or `'environment'`) for mobile cameras.
+
+### cycleCamera()
+
+Switch to the next available camera.
+
+```typescript
+cycleCamera(properties?: {
+  preferDifferentFacingMode?: boolean;
+}): Promise<{ device?: MediaDeviceInfo | null }>
+```
+
+<ParamField path="properties.preferDifferentFacingMode" type="boolean">
+  On mobile, prefer switching from front to rear camera (or vice versa) when cycling.
+</ParamField>
+
+### cycleMic()
+
+Switch to the next available microphone.
+
+```typescript
+cycleMic(): Promise<{ device?: MediaDeviceInfo | null }>
+```
+
+---
+
+## Bandwidth and quality
+
+### setBandwidth()
+
+Set a bandwidth cap for outgoing video.
+
+```typescript
+setBandwidth(bw: {
+  kbs?: number | 'NO_CAP' | null;
+  trackConstraints?: MediaTrackConstraints;
+}): DailyCall
+```
+
+<ParamField path="bw.kbs" type="number | 'NO_CAP' | null">
+  Maximum outgoing video bitrate in kbps. Use `'NO_CAP'` or `null` to remove any cap.
+</ParamField>
+<ParamField path="bw.trackConstraints" type="MediaTrackConstraints">
+  Additional media track constraints (e.g. resolution limits).
+</ParamField>
+
+### updateSendSettings()
+
+Update the video send quality settings.
+
+```typescript
+updateSendSettings(settings: DailySendSettings): Promise<DailySendSettings>
+```
+
+<ParamField path="settings" type="DailySendSettings">
+  <Expandable title="DailySendSettings fields">
+    <ParamField path="video" type="DailyCamVideoSendSettings | DailyVideoSendSettingsPreset">
+      Camera video send settings. Preset values: `'default-video'`, `'bandwidth-optimized'`, `'bandwidth-and-quality-balanced'`, `'quality-optimized'`, `'adaptive-2-layers'`, `'adaptive-3-layers'`.
+    </ParamField>
+    <ParamField path="screenVideo" type="DailyVideoSendSettings | DailyScreenVideoSendSettingsPreset">
+      Screen share video send settings. Preset values: `'default-screen-video'`, `'detail-optimized'`, `'motion-optimized'`, `'motion-and-detail-balanced'`.
+    </ParamField>
+    <ParamField path="customVideoDefaults" type="DailyVideoSendSettings | DailyVideoSendSettingsPreset">
+      Default settings for custom video tracks.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### getSendSettings()
+
+Returns the current send settings, or `null` if not yet set.
+
+```typescript
+getSendSettings(): DailySendSettings | null
+```
+
+---
+
+## Receive settings
+
+Receive settings control which simulcast layer you receive for each participant's video.
+
+### updateReceiveSettings()
+
+```typescript
+updateReceiveSettings(
+  receiveSettings: DailyReceiveSettingsUpdates
+): Promise<DailyReceiveSettings>
+```
+
+The `receiveSettings` object is keyed by participant `session_id` (or `'*'` for all participants). Each value is a `DailySingleParticipantReceiveSettingsUpdates` or `'inherit'`.
+
+```javascript
+// Receive low-quality video from all participants except one
+await call.updateReceiveSettings({
+  '*': { video: { layer: 0 } }, // lowest layer
+  'important-session-id': { video: { layer: 2 } }, // highest layer
+});
+```
+
+### getReceiveSettings()
+
+```typescript
+// Get settings for a specific participant
+getReceiveSettings(
+  id: string,
+  options?: { showInheritedValues: boolean }
+): Promise<DailySingleParticipantReceiveSettings>
+
+// Get settings for all participants
+getReceiveSettings(): Promise<DailyReceiveSettings>
+```
+
+---
+
+## Input settings
+
+### updateInputSettings()
+
+Update audio/video processing settings (e.g. noise cancellation, background effects).
+
+```typescript
+updateInputSettings(
+  inputSettings: DailyInputSettings
+): Promise<{ inputSettings: DailyInputSettings }>
+```
+
+<ParamField path="inputSettings" type="DailyInputSettings">
+  <Expandable title="DailyInputSettings fields">
+    <ParamField path="audio.processor" type="DailyInputAudioProcessorSettings">
+      Audio processor configuration. `{ type: 'none' }` or `{ type: 'noise-cancellation' }`.
+    </ParamField>
+    <ParamField path="video.processor" type="DailyInputVideoProcessorSettings">
+      Video processor. Supported types:
+      - `{ type: 'none' }` — no processing
+      - `{ type: 'background-blur', config: { strength?: number } }`
+      - `{ type: 'background-image', config: { url?: string, source?: string | number | ArrayBuffer } }`
+      - `{ type: 'face-detection' }`
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### getInputSettings()
+
+```typescript
+getInputSettings(): Promise<DailyInputSettings>
+```
+
+---
+
+## Track subscriptions
+
+### subscribeToTracksAutomatically()
+
+Returns whether automatic track subscription is enabled.
+
+```typescript
+subscribeToTracksAutomatically(): boolean
+```
+
+### setSubscribeToTracksAutomatically()
+
+Toggle automatic track subscription. When disabled, you must manually subscribe to tracks via `updateParticipant()` with `setSubscribedTracks`.
+
+```typescript
+setSubscribeToTracksAutomatically(enabled: boolean): DailyCall
+```
+
+---
+
+## Audio level observers
+
+Audio level observers emit periodic events with volume data for local and remote participants.
+
+### startLocalAudioLevelObserver()
+
+```typescript
+startLocalAudioLevelObserver(interval?: number): Promise<void>
+```
+
+<ParamField path="interval" type="number">
+  Polling interval in milliseconds. Defaults to 100ms.
+</ParamField>
+
+Emits `local-audio-level` events with `{ audioLevel: number }` (0.0–1.0).
+
+### stopLocalAudioLevelObserver()
+
+```typescript
+stopLocalAudioLevelObserver(): void
+```
+
+### isLocalAudioLevelObserverRunning()
+
+```typescript
+isLocalAudioLevelObserverRunning(): boolean
+```
+
+### getLocalAudioLevel()
+
+Returns the most recent local audio level without subscribing to events.
+
+```typescript
+getLocalAudioLevel(): number
+```
+
+### startRemoteParticipantsAudioLevelObserver()
+
+```typescript
+startRemoteParticipantsAudioLevelObserver(interval?: number): Promise<void>
+```
+
+Emits `remote-participants-audio-level` events with `{ participantsAudioLevel: { [sessionId]: number } }`.
+
+### stopRemoteParticipantsAudioLevelObserver()
+
+```typescript
+stopRemoteParticipantsAudioLevelObserver(): void
+```
+
+### getRemoteParticipantsAudioLevel()
+
+```typescript
+getRemoteParticipantsAudioLevel(): DailyParticipantsAudioLevel
+```
+
+---
+
+## Example: device selection UI
+
+```javascript
+import Daily from '@daily-co/daily-js';
+
+const call = Daily.createCallObject();
+
+// List available devices
+const { devices } = await call.enumerateDevices();
+const cameras = devices.filter((d) => d.kind === 'videoinput');
+const mics = devices.filter((d) => d.kind === 'audioinput');
+
+console.log('Cameras:', cameras.map((d) => d.label));
+console.log('Mics:', mics.map((d) => d.label));
+
+// Switch camera mid-call
+await call.setInputDevicesAsync({
+  videoDeviceId: cameras[1].deviceId,
+});
+
+// Enable noise cancellation
+await call.updateInputSettings({
+  audio: { processor: { type: 'noise-cancellation' } },
+});
+
+// Monitor audio levels
+await call.startLocalAudioLevelObserver(100);
+call.on('local-audio-level', (e) => {
+  document.getElementById('volume-bar').style.width = `${e.audioLevel * 100}%`;
+});
+```

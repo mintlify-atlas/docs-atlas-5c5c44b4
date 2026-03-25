@@ -1,0 +1,308 @@
+---
+title: "Permissions"
+description: "Control what participants can send, receive, and administer in a Daily call, including knock-to-join waiting rooms."
+---
+
+Daily's permissions system lets you control exactly what each participant is allowed to do in a call: which media they can publish, which streams they can receive, and which administrative actions they can perform. Permissions can be set at join time via a meeting token or updated dynamically at runtime.
+
+## DailyParticipantPermissions
+
+Every participant object exposes a `permissions` field of type `DailyParticipantPermissions`:
+
+```typescript
+interface DailyParticipantPermissions {
+  hasPresence: boolean;
+  canSend: Set<'video' | 'audio' | 'screenVideo' | 'screenAudio' | 'customVideo' | 'customAudio'> | boolean;
+  canReceive: DailyParticipantCanReceivePermission;
+  canAdmin: Set<'participants' | 'streaming' | 'transcription'> | boolean;
+}
+```
+
+<ResponseField name="hasPresence" type="boolean">
+  When `false`, the participant is hidden from all other participants. They do not appear in `participants()` for others, cannot be seen, and their events are not broadcast. Useful for silent observers or bots. Hidden participants require SFU topology.
+</ResponseField>
+
+<ResponseField name="canSend" type="Set<string> | boolean">
+  Controls which media tracks the participant may publish.
+
+  <Expandable title="allowed values">
+    <ResponseField name="video" type="string">Camera video track.</ResponseField>
+    <ResponseField name="audio" type="string">Microphone audio track.</ResponseField>
+    <ResponseField name="screenVideo" type="string">Screen share video.</ResponseField>
+    <ResponseField name="screenAudio" type="string">Screen share audio.</ResponseField>
+    <ResponseField name="customVideo" type="string">Any custom video track started with `startCustomTrack()`.</ResponseField>
+    <ResponseField name="customAudio" type="string">Any custom audio track started with `startCustomTrack()`.</ResponseField>
+  </Expandable>
+
+  Pass `true` to allow all, `false` to block all, or a `Set` of specific values.
+</ResponseField>
+
+<ResponseField name="canReceive" type="DailyParticipantCanReceivePermission">
+  Controls which participants' media streams this participant may subscribe to.
+
+  <Expandable title="properties">
+    <ResponseField name="base" type="DailyParticipantCanReceiveMediaPermissionFull | boolean" required>
+      Default receive permission that applies to all participants unless overridden. `true` allows all media from all participants, `false` blocks all. Or provide a granular object:
+
+      ```typescript
+      {
+        video: boolean;
+        audio: boolean;
+        screenVideo: boolean;
+        screenAudio: boolean;
+        customVideo: { '*': boolean; [trackName: string]: boolean };
+        customAudio: { '*': boolean; [trackName: string]: boolean };
+      }
+      ```
+    </ResponseField>
+    <ResponseField name="byUserId" type="Record<string, DailyParticipantCanReceiveMediaPermissionPartial | boolean>">
+      Per-user overrides keyed by `user_id`. Values are partial permission objects — only the fields you specify override the base.
+    </ResponseField>
+    <ResponseField name="byParticipantId" type="Record<string, DailyParticipantCanReceiveMediaPermissionPartial | boolean>">
+      Per-session overrides keyed by `session_id`. Takes priority over `byUserId` and `base`.
+    </ResponseField>
+  </Expandable>
+
+  Override resolution order (highest to lowest): `byParticipantId` → `byUserId` → `base`.
+</ResponseField>
+
+<ResponseField name="canAdmin" type="Set<string> | boolean">
+  Controls which administrative capabilities the participant holds.
+
+  <Expandable title="allowed values">
+    <ResponseField name="participants" type="string">Can mute, eject, and update permissions of other participants. Can also admit waiting participants.</ResponseField>
+    <ResponseField name="streaming" type="string">Can start and stop cloud recordings and live streams.</ResponseField>
+    <ResponseField name="transcription" type="string">Can start and stop transcription.</ResponseField>
+  </Expandable>
+
+  Pass `true` to grant all admin rights, `false` to grant none, or a `Set` of specific values.
+</ResponseField>
+
+## Updating permissions at runtime
+
+Use `updateParticipant()` to change a participant's permissions mid-call. The caller must themselves have `canAdmin: 'participants'` (or `canAdmin: true`).
+
+```typescript
+call.updateParticipant(sessionId, {
+  updatePermissions: {
+    hasPresence: true,
+    canSend: new Set(['audio', 'video']),
+    canAdmin: false,
+    canReceive: {
+      base: true,
+    },
+  },
+});
+```
+
+The `updatePermissions` field accepts a `DailyParticipantPermissionsUpdate`, where every field is optional — only those provided are changed:
+
+```typescript
+type DailyParticipantPermissionsUpdate = {
+  hasPresence?: boolean;
+  canSend?: Array<string> | Set<string> | boolean;
+  canReceive?: Partial<DailyParticipantCanReceivePermission>;
+  canAdmin?: Array<string> | Set<string> | boolean;
+};
+```
+
+### Restricting what a participant can send
+
+The example below restricts a participant to audio-only (no camera or screen share):
+
+```typescript
+call.updateParticipant(participantSessionId, {
+  updatePermissions: {
+    canSend: new Set(['audio']),
+  },
+});
+```
+
+To re-enable video later:
+
+```typescript
+call.updateParticipant(participantSessionId, {
+  updatePermissions: {
+    canSend: new Set(['audio', 'video']),
+  },
+});
+```
+
+### Restricting what a participant can receive
+
+The example below allows a participant to receive audio from everyone but video only from a specific user:
+
+```typescript
+call.updateParticipant(participantSessionId, {
+  updatePermissions: {
+    canReceive: {
+      base: {
+        video: false,
+        audio: true,
+        screenVideo: false,
+        screenAudio: false,
+        customVideo: { '*': false },
+        customAudio: { '*': false },
+      },
+      byUserId: {
+        'presenter-user-id': { video: true },
+      },
+    },
+  },
+});
+```
+
+## Waiting room (knock-to-join)
+
+When a room has knocking enabled, participants who attempt to join land in a waiting room (lobby) until a host grants or denies access.
+
+### Host: managing waiting participants
+
+```typescript
+// Get the current snapshot of waiting participants
+const waiting = call.waitingParticipants();
+// { 'participant-id': { id, name, awaitingAccess: { level: 'full' } } }
+
+// Admit a single participant
+await call.updateWaitingParticipant(participantId, {
+  grantRequestedAccess: true,
+});
+
+// Deny a single participant
+await call.updateWaitingParticipant(participantId, {
+  grantRequestedAccess: false,
+});
+
+// Bulk admit or deny multiple participants
+await call.updateWaitingParticipants({
+  [participantId1]: { grantRequestedAccess: true },
+  [participantId2]: { grantRequestedAccess: false },
+});
+```
+
+### Guest: requesting access
+
+A participant waiting in the lobby can call `requestAccess()` to ask for entry:
+
+```typescript
+const result = await call.requestAccess({
+  access: { level: 'full' },
+  name: 'Jane Smith',
+});
+// result: { access: DailyAccess, granted: boolean }
+```
+
+### Checking access state
+
+`accessState()` returns the current access state for the local participant:
+
+```typescript
+const state = call.accessState();
+// {
+//   access: 'unknown' | { level: 'none' | 'lobby' | 'full' },
+//   awaitingAccess?: { level: 'none' | 'lobby' | 'full' }
+// }
+```
+
+### Pre-authorizing before joining
+
+Call `preAuth()` before `join()` to validate a meeting token and determine the access level the local participant will receive:
+
+```typescript
+const { access } = await call.preAuth({
+  url: 'https://your-domain.daily.co/room-name',
+  token: meetingToken,
+});
+// access: 'unknown' | { level: 'none' | 'lobby' | 'full' }
+```
+
+This lets your UI show the correct state (e.g., a lobby screen) before the user formally joins.
+
+## Events
+
+<ResponseField name="access-state-updated" type="DailyEventObjectAccessState">
+  Fired when the local participant's access state changes (e.g., granted entry after waiting).
+
+  ```typescript
+  call.on('access-state-updated', ({ access, awaitingAccess }) => {
+    if (typeof access === 'object' && access.level === 'full') {
+      console.log('Access granted');
+    }
+  });
+  ```
+</ResponseField>
+
+<ResponseField name="waiting-participant-added" type="DailyEventObjectWaitingParticipant">
+  Fired when a new participant enters the waiting room. Available to participants with `canAdmin: 'participants'`.
+
+  ```typescript
+  call.on('waiting-participant-added', ({ participant }) => {
+    console.log(`${participant.name} is waiting`);
+  });
+  ```
+</ResponseField>
+
+<ResponseField name="waiting-participant-updated" type="DailyEventObjectWaitingParticipant">
+  Fired when a waiting participant's state changes.
+</ResponseField>
+
+<ResponseField name="waiting-participant-removed" type="DailyEventObjectWaitingParticipant">
+  Fired when a waiting participant is admitted, denied, or disconnects.
+</ResponseField>
+
+## Example: setting up a waiting room
+
+<Steps>
+  <Step title="Enable knocking on the room">
+    Create or configure a Daily room with `enable_knocking: true` via the Daily REST API or dashboard.
+  </Step>
+
+  <Step title="Listen for waiting participants (host)">
+    ```typescript
+    call.on('waiting-participant-added', ({ participant }) => {
+      // Show an admit/deny prompt in your UI
+      showKnockPrompt(participant);
+    });
+
+    call.on('waiting-participant-removed', ({ participant }) => {
+      dismissKnockPrompt(participant.id);
+    });
+    ```
+  </Step>
+
+  <Step title="Handle access-state-updated (guest)">
+    ```typescript
+    call.on('access-state-updated', ({ access }) => {
+      if (typeof access === 'object') {
+        if (access.level === 'lobby') {
+          showLobbyScreen(); // waiting for host
+        } else if (access.level === 'full') {
+          showCallScreen(); // admitted
+        } else if (access.level === 'none') {
+          showDeniedScreen(); // denied
+        }
+      }
+    });
+    ```
+  </Step>
+
+  <Step title="Admit or deny from the host UI">
+    ```typescript
+    async function handleAdmit(participantId: string) {
+      await call.updateWaitingParticipant(participantId, {
+        grantRequestedAccess: true,
+      });
+    }
+
+    async function handleDeny(participantId: string) {
+      await call.updateWaitingParticipant(participantId, {
+        grantRequestedAccess: false,
+      });
+    }
+    ```
+  </Step>
+</Steps>
+
+<Note>
+  Participants with `hasPresence: false` require SFU network topology. Daily automatically switches to SFU mode when hidden participants are present, but your room must support SFU.
+</Note>

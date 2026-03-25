@@ -1,0 +1,353 @@
+---
+title: "Recording"
+description: "Start, stop, and configure cloud, local, and raw-track recordings of Daily calls, including layout control and multiple simultaneous recording instances."
+---
+
+Daily supports several recording modes: cloud-composed recordings hosted by Daily, raw individual-track recordings, audio-only cloud recordings, and browser-side local recordings. All recording is controlled through `startRecording()`, `stopRecording()`, and `updateRecording()`.
+
+## Starting a recording
+
+```javascript
+// Start a cloud recording with defaults
+call.startRecording();
+
+// Start with explicit options
+call.startRecording({
+  type: 'cloud',
+  width: 1920,
+  height: 1080,
+  fps: 30,
+  videoBitrate: 4000,
+  audioBitrate: 128,
+  backgroundColor: '#000000',
+});
+```
+
+## Recording options
+
+<ParamField path="type" type="'cloud' | 'raw-tracks' | 'local' | 'cloud-audio-only'">
+  The recording mode.
+
+  - `'cloud'` — Daily composes all participants into a single video file stored on Daily's servers (or your own S3 bucket).
+  - `'raw-tracks'` — Each participant's audio and video track is saved as a separate file. No composition happens on the server.
+  - `'local'` — The recording is captured in the browser and emitted as binary chunks via the `recording-data` event.
+  - `'cloud-audio-only'` — Like `'cloud'` but captures only the mixed audio track.
+</ParamField>
+
+<ParamField path="width" type="number">
+  Output video width in pixels. Default: `1280`.
+</ParamField>
+
+<ParamField path="height" type="number">
+  Output video height in pixels. Default: `720`.
+</ParamField>
+
+<ParamField path="fps" type="number">
+  Frames per second. Default: `30`.
+</ParamField>
+
+<ParamField path="videoBitrate" type="number">
+  Video bitrate in kbps.
+</ParamField>
+
+<ParamField path="audioBitrate" type="number">
+  Audio bitrate in kbps.
+</ParamField>
+
+<ParamField path="minIdleTimeOut" type="number">
+  Seconds of idle time (no active streams) before the recording automatically
+  stops. Default: `60`.
+</ParamField>
+
+<ParamField path="maxDuration" type="number">
+  Maximum recording duration in seconds.
+</ParamField>
+
+<ParamField path="backgroundColor" type="string">
+  Background color for the composed output when participant tiles do not fill
+  the frame. Accepts a CSS hex color string, e.g. `'#1a1a2e'`.
+</ParamField>
+
+<ParamField path="instanceId" type="string">
+  An identifier for this recording instance. Required when running multiple
+  simultaneous recordings. See [multiple recordings](#multiple-simultaneous-recordings).
+</ParamField>
+
+<ParamField path="layout" type="DailyStreamingLayoutConfig">
+  Controls how participant tiles are arranged in the composed output. See
+  [layout presets](#layout-presets).
+</ParamField>
+
+## Layout presets
+
+The `layout` option accepts one of several preset objects.
+
+### `default`
+
+All participant cameras are displayed in a grid.
+
+```javascript
+call.startRecording({
+  layout: {
+    preset: 'default',
+    max_cam_streams: 9,         // maximum cameras shown
+    participants: {
+      video: ['session-id-1'],  // specific participant always shown
+      sort: 'active',           // sort by speaking activity
+    },
+  },
+});
+```
+
+### `single-participant`
+
+Only one participant's camera fills the frame.
+
+```javascript
+call.startRecording({
+  layout: {
+    preset: 'single-participant',
+    session_id: 'abc123',  // required: which participant to show
+  },
+});
+```
+
+### `active-participant`
+
+The currently speaking participant's camera fills the frame.
+
+```javascript
+call.startRecording({
+  layout: { preset: 'active-participant' },
+});
+```
+
+### `portrait`
+
+Tiles are arranged in a vertical or picture-in-picture layout, suitable for mobile-first content.
+
+<ParamField path="variant" type="'vertical' | 'inset'">
+  `'vertical'` stacks tiles top-to-bottom. `'inset'` shows one primary tile
+  with smaller tiles inset.
+</ParamField>
+
+```javascript
+call.startRecording({
+  layout: {
+    preset: 'portrait',
+    variant: 'inset',
+    max_cam_streams: 4,
+  },
+});
+```
+
+### `audio-only`
+
+No video is composed — only the audio mix is recorded. Use `'cloud-audio-only'` as the `type` when using this layout.
+
+```javascript
+call.startRecording({
+  type: 'cloud-audio-only',
+  layout: { preset: 'audio-only' },
+});
+```
+
+### `custom`
+
+Use a custom Daily composition to control the layout programmatically.
+
+```javascript
+call.startRecording({
+  layout: {
+    preset: 'custom',
+    composition_id: 'my-composition',
+    composition_params: {
+      showNames: true,
+      accentColor: '#ff6b6b',
+    },
+    session_assets: {
+      logo: 'https://example.com/logo.png',
+    },
+  },
+});
+```
+
+### `DailyStreamingParticipantsConfig`
+
+Several presets accept a `participants` field:
+
+<ParamField path="participants.video" type="string[]">
+  Session IDs of participants whose video should always be included.
+</ParamField>
+
+<ParamField path="participants.audio" type="string[]">
+  Session IDs of participants whose audio should always be included.
+</ParamField>
+
+<ParamField path="participants.sort" type="'active'">
+  Sort the participant grid by speaking activity.
+</ParamField>
+
+## Updating layout during recording
+
+Call `updateRecording()` to switch layouts while a recording is in progress, without stopping and restarting:
+
+```javascript
+// Start in default grid layout
+call.startRecording({
+  layout: { preset: 'default' },
+});
+
+// Later, switch to follow the active speaker
+call.updateRecording({
+  layout: { preset: 'active-participant' },
+});
+```
+
+## Stopping a recording
+
+```javascript
+// Stop the default recording
+call.stopRecording();
+
+// Stop a specific recording instance
+call.stopRecording({ instanceId: 'recording-b' });
+```
+
+## Multiple simultaneous recordings
+
+Pass a unique `instanceId` to run more than one recording at the same time — for example, one cloud recording and one raw-tracks recording:
+
+```javascript
+call.startRecording({
+  instanceId: 'cloud-main',
+  type: 'cloud',
+  layout: { preset: 'active-participant' },
+});
+
+call.startRecording({
+  instanceId: 'raw-backup',
+  type: 'raw-tracks',
+});
+
+// Later, stop them independently
+call.stopRecording({ instanceId: 'raw-backup' });
+call.stopRecording({ instanceId: 'cloud-main' });
+```
+
+## Recording events
+
+### `recording-started`
+
+```javascript
+call.on('recording-started', (event) => {
+  console.log('Recording started:', event.recordingId);
+  console.log('Type:', event.type);          // 'cloud' | 'raw-tracks' | ...
+  console.log('Instance:', event.instanceId);
+  console.log('Started by:', event.startedBy); // session ID
+  console.log('Layout:', event.layout);
+});
+```
+
+### `recording-stopped`
+
+```javascript
+call.on('recording-stopped', ({ instanceId }) => {
+  console.log('Recording stopped. Instance:', instanceId);
+});
+```
+
+### `recording-error`
+
+```javascript
+call.on('recording-error', ({ errorMsg, instanceId }) => {
+  console.error('Recording error:', errorMsg, 'Instance:', instanceId);
+});
+```
+
+### `recording-data`
+
+Fired during a `'local'` recording with binary chunks of the recording file.
+
+```javascript
+const chunks = [];
+
+call.on('recording-data', ({ data, finished }) => {
+  chunks.push(data);
+
+  if (finished) {
+    const blob = new Blob(chunks, { type: 'video/webm' });
+    const url  = URL.createObjectURL(blob);
+
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'recording.webm';
+    a.click();
+
+    URL.revokeObjectURL(url);
+  }
+});
+
+call.startRecording({ type: 'local' });
+```
+
+### `recording-upload-completed`
+
+Fired when a cloud recording has finished uploading to storage.
+
+```javascript
+call.on('recording-upload-completed', () => {
+  console.log('Cloud recording upload complete — available in the dashboard.');
+});
+```
+
+## Complete cloud recording example
+
+```javascript
+const call = Daily.createCallObject();
+await call.join({ url: 'https://your-domain.daily.co/room' });
+
+// Start a 1080p cloud recording with active-speaker layout
+call.startRecording({
+  instanceId: 'primary',
+  type: 'cloud',
+  width: 1920,
+  height: 1080,
+  fps: 30,
+  layout: { preset: 'active-participant' },
+});
+
+call.on('recording-started', ({ recordingId }) => {
+  console.log('Recording ID:', recordingId);
+  recordingBadge.hidden = false;
+});
+
+call.on('recording-stopped', () => {
+  recordingBadge.hidden = true;
+});
+
+call.on('recording-error', ({ errorMsg }) => {
+  console.error('Recording failed:', errorMsg);
+});
+
+// Switch layout mid-recording when a screen share starts
+call.on('local-screen-share-started', () => {
+  call.updateRecording({
+    instanceId: 'primary',
+    layout: {
+      preset: 'single-participant',
+      session_id: call.participants().local.session_id,
+    },
+  });
+});
+
+call.on('local-screen-share-stopped', () => {
+  call.updateRecording({
+    instanceId: 'primary',
+    layout: { preset: 'active-participant' },
+  });
+});
+
+document.getElementById('stop-recording').onclick = () =>
+  call.stopRecording({ instanceId: 'primary' });
+```

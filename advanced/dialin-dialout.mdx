@@ -1,0 +1,331 @@
+---
+title: "Dial-in and Dial-out"
+description: "Connect PSTN phone callers and SIP endpoints to Daily calls using dial-in and dial-out APIs."
+---
+
+Daily supports bridging traditional telephone and SIP endpoints into video calls. Dial-out lets your app call a phone number or SIP URI and bridge it into the room. Dial-in lets external callers phone a number that connects them to an ongoing call.
+
+## Dial-out
+
+### startDialOut()
+
+Initiates an outbound call to a phone number or SIP URI:
+
+```typescript
+const { session } = await call.startDialOut(options);
+// session?: { sessionId: string }
+```
+
+The `options` parameter is either a `DailyStartDialoutSipOptions` or `DailyStartDialoutPhoneOptions`.
+
+<Tabs>
+  <Tab title="SIP">
+    ```typescript
+    interface DailyStartDialoutSipOptions {
+      sipUri?: string;       // e.g. 'sip:user@example.com'
+      displayName?: string;
+      userId?: string;
+      video?: boolean;
+      codecs?: DailyDialOutCodecs;
+      permissions?: DailySipPstnParticipantPermissions;
+    }
+    ```
+
+    ```typescript
+    const { session } = await call.startDialOut({
+      sipUri: 'sip:conference@pbx.example.com',
+      displayName: 'Conference Bridge',
+      video: false,
+      codecs: {
+        audio: ['OPUS', 'G722'],
+      },
+    });
+    ```
+  </Tab>
+
+  <Tab title="Phone (PSTN)">
+    ```typescript
+    interface DailyStartDialoutPhoneOptions {
+      phoneNumber?: string;  // E.164 format, e.g. '+15551234567'
+      displayName?: string;
+      userId?: string;
+      codecs?: DailyDialOutCodecs;
+      callerId?: string;
+      permissions?: DailySipPstnParticipantPermissions;
+      extension?: string;
+      waitBeforeExtensionDialSec?: number;
+    }
+    ```
+
+    ```typescript
+    const { session } = await call.startDialOut({
+      phoneNumber: '+15551234567',
+      displayName: 'Jane Smith',
+      callerId: '+18005551000',
+      extension: '4321',
+      waitBeforeExtensionDialSec: 3,
+    });
+    ```
+  </Tab>
+</Tabs>
+
+<ParamField path="codecs" type="DailyDialOutCodecs">
+  Preferred audio and video codecs for the outbound leg:
+
+  ```typescript
+  interface DailyDialOutCodecs {
+    audio?: Array<'PCMU' | 'OPUS' | 'G722' | 'PCMA'>;
+    video?: Array<'H264' | 'VP8'>;
+  }
+  ```
+</ParamField>
+
+<ParamField path="permissions" type="DailySipPstnParticipantPermissions">
+  Limit what the dial-out participant is allowed to receive:
+
+  ```typescript
+  interface DailySipPstnParticipantPermissions {
+    canReceive: Partial<DailyParticipantCanReceivePermission>;
+  }
+  ```
+</ParamField>
+
+<ParamField path="extension" type="string">
+  DTMF extension digits to dial after the call is answered.
+</ParamField>
+
+<ParamField path="waitBeforeExtensionDialSec" type="number">
+  Seconds to wait after the call is answered before dialing the extension.
+</ParamField>
+
+### stopDialOut()
+
+Hangs up an active dial-out session:
+
+```typescript
+await call.stopDialOut({ sessionId: session.sessionId });
+```
+
+### sendDTMF()
+
+Sends DTMF tones into an active dial-out session:
+
+```typescript
+await call.sendDTMF({
+  sessionId: session.sessionId,
+  tones: '1234#',
+  method: 'auto',       // 'sip-info' | 'telephone-event' | 'auto'
+  digitDurationMs: 100,
+});
+```
+
+<ParamField path="method" type="string">
+  DTMF signaling method:
+
+  - `'sip-info'` — sends tones via SIP INFO messages
+  - `'telephone-event'` — sends tones as RTP telephone-event packets
+  - `'auto'` — Daily picks the best method for the connection
+</ParamField>
+
+### SIP call transfer
+
+Transfer an active SIP session to another endpoint:
+
+```typescript
+// Attended/blind transfer
+await call.sipCallTransfer({
+  sessionId: session.sessionId,
+  toEndPoint: 'sip:agent2@pbx.example.com',
+  callerId: '+18005551000',
+  extension: '42',
+  waitBeforeExtensionDialSec: 2,
+});
+
+// SIP REFER
+await call.sipRefer({
+  sessionId: session.sessionId,
+  toEndPoint: 'sip:voicemail@pbx.example.com',
+});
+```
+
+### Dial-out events
+
+| Event | Description |
+|---|---|
+| `dialout-connected` | The SIP/PSTN network acknowledged the outbound call |
+| `dialout-answered` | The remote party answered the call |
+| `dialout-error` | An error occurred during dial-out |
+| `dialout-stopped` | The dial-out session ended |
+| `dialout-warning` | A non-fatal warning occurred |
+
+```typescript
+call.on('dialout-connected', ({ sessionId, userId }) => {
+  console.log(`Dial-out session ${sessionId} connected`);
+});
+
+call.on('dialout-answered', ({ sessionId, userId }) => {
+  console.log(`Call answered — session ${sessionId}`);
+});
+
+call.on('dialout-error', ({ errorMsg, sessionId }) => {
+  console.error(`Dial-out error on session ${sessionId}: ${errorMsg}`);
+});
+
+call.on('dialout-stopped', ({ sessionId }) => {
+  console.log(`Dial-out session ${sessionId} ended`);
+});
+
+call.on('dialout-warning', ({ errorMsg, sessionId }) => {
+  console.warn(`Dial-out warning (${sessionId}): ${errorMsg}`);
+});
+```
+
+## Dial-in
+
+Dial-in allows external callers to join a Daily room by calling a phone number. Enabling dial-in on a room is done via the Daily REST API or dashboard (`enable_dialin: true`). Daily reports the SIP endpoint for the room via the `dialin-ready` event.
+
+### Dial-in events
+
+| Event | Payload fields | Description |
+|---|---|---|
+| `dialin-ready` | `sipEndpoint: string` | The SIP endpoint is ready to accept inbound calls |
+| `dialin-connected` | `sessionId`, `sipFrom?`, `sipHeaders?`, `actionTraceId?` | An inbound caller connected |
+| `dialin-error` | `sessionId`, `errorMsg`, `type?`, `details?` | An error occurred during dial-in |
+| `dialin-stopped` | `sessionId`, `sipFrom?`, `sipHeaders?` | An inbound caller disconnected |
+| `dialin-warning` | `sessionId`, `errorMsg` | A non-fatal dial-in warning |
+
+```typescript
+call.on('dialin-ready', ({ sipEndpoint }) => {
+  console.log(`Room SIP endpoint: ${sipEndpoint}`);
+  // Display or share this endpoint so external SIP clients can dial in
+});
+
+call.on('dialin-connected', ({ sessionId, sipFrom }) => {
+  console.log(`Inbound caller ${sipFrom} connected — session ${sessionId}`);
+});
+
+call.on('dialin-stopped', ({ sessionId }) => {
+  console.log(`Inbound caller disconnected — session ${sessionId}`);
+});
+
+call.on('dialin-error', ({ errorMsg, sessionId, type }) => {
+  console.error(`Dial-in error [${type}] on session ${sessionId}: ${errorMsg}`);
+});
+```
+
+## Meeting session state
+
+Daily provides a shared key-value store — the meeting session state — that persists across participant joins and leaves and is accessible to all participants.
+
+### Reading and writing session state
+
+```typescript
+// Read current state
+const state = call.meetingSessionState();
+// { data: unknown, topology: 'sfu' | 'peer' | 'none' }
+
+// Write state (replace entirely)
+call.setMeetingSessionData({ dialOutActive: true, callerId: '+15551234567' });
+
+// Write state (shallow merge)
+call.setMeetingSessionData({ dialOutActive: false }, 'shallow-merge');
+```
+
+<ParamField path="mergeStrategy" type="'replace' | 'shallow-merge'">
+  - `'replace'` (default) — replaces the entire `data` object
+  - `'shallow-merge'` — merges top-level keys into the existing object
+</ParamField>
+
+### meetingSessionSummary()
+
+Returns a lightweight summary containing the unique meeting session ID:
+
+```typescript
+const { id } = call.meetingSessionSummary();
+// id: string — stable across the entire meeting session
+```
+
+### meeting-session-state-updated event
+
+```typescript
+call.on('meeting-session-state-updated', ({ meetingSessionState }) => {
+  const { data, topology } = meetingSessionState;
+  console.log('Session state updated:', data);
+});
+```
+
+## Sidebar views
+
+In Prebuilt (iframe) mode, you can read and set the active sidebar panel:
+
+```typescript
+// Get the current sidebar view
+const view = await call.getSidebarView();
+// null | 'people' | 'chat' | 'network' | 'breakout' | string
+
+// Set the sidebar view
+call.setSidebarView('chat');
+call.setSidebarView(null); // close the sidebar
+```
+
+Listen for sidebar changes:
+
+```typescript
+call.on('sidebar-view-changed', ({ view }) => {
+  console.log('Sidebar view:', view);
+});
+```
+
+## Example: full dial-out flow
+
+```typescript
+let activeSessionId: string | null = null;
+
+async function callPhoneNumber(phoneNumber: string) {
+  try {
+    const { session } = await call.startDialOut({ phoneNumber });
+    if (session) {
+      activeSessionId = session.sessionId;
+    }
+  } catch (err) {
+    console.error('Failed to start dial-out:', err);
+  }
+}
+
+call.on('dialout-answered', ({ sessionId }) => {
+  console.log('Call answered!');
+  updateUI({ status: 'connected', sessionId });
+});
+
+call.on('dialout-stopped', ({ sessionId }) => {
+  if (sessionId === activeSessionId) {
+    activeSessionId = null;
+    updateUI({ status: 'idle' });
+  }
+});
+
+call.on('dialout-error', ({ errorMsg, sessionId }) => {
+  console.error(`Call failed: ${errorMsg}`);
+  if (sessionId === activeSessionId) {
+    activeSessionId = null;
+    updateUI({ status: 'error', message: errorMsg });
+  }
+});
+
+async function endCall() {
+  if (activeSessionId) {
+    await call.stopDialOut({ sessionId: activeSessionId });
+  }
+}
+
+// Send DTMF to navigate an IVR
+async function pressKey(key: string) {
+  if (activeSessionId) {
+    await call.sendDTMF({
+      sessionId: activeSessionId,
+      tones: key,
+      method: 'auto',
+    });
+  }
+}
+```

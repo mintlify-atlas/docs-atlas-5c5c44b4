@@ -1,0 +1,300 @@
+---
+title: "Tracks and Media"
+description: "Understand DailyTrackState, the track lifecycle, subscriptions, and how to attach tracks to video elements."
+---
+
+Daily models every media stream — camera, microphone, screen share, remote media player, and custom tracks — through the `DailyTrackState` interface. Understanding track states is essential for building a reliable call object UI.
+
+## DailyTrackState
+
+```typescript
+interface DailyTrackState {
+  subscribed: DailyTrackSubscriptionState;
+  state: 'blocked' | 'off' | 'sendable' | 'loading' | 'interrupted' | 'playable';
+  blocked?: {
+    byDeviceMissing?: boolean;
+    byDeviceInUse?: boolean;
+    byPermissions?: boolean;
+  };
+  off?: {
+    byUser?: boolean;
+    byRemoteRequest?: boolean;
+    byBandwidth?: boolean;
+    byCanSendPermission?: boolean;
+    byServerLimit?: boolean;
+  };
+  // Only present when state === 'playable'
+  track?: MediaStreamTrack;
+  // Present even when state !== 'playable' — safe for Safari workarounds
+  persistentTrack?: MediaStreamTrack;
+}
+```
+
+## Track States
+
+The `state` field follows a well-defined lifecycle:
+
+| State | Meaning |
+|-------|---------|
+| `blocked` | The track cannot be sent. Check `blocked.byDeviceMissing`, `byDeviceInUse`, or `byPermissions` for the cause. |
+| `off` | The track is intentionally not being sent. Check the `off` sub-fields to distinguish user mute from bandwidth or permission restrictions. |
+| `sendable` | The local participant is capable of sending the track but hasn't yet (e.g. camera is ready but call hasn't started). |
+| `loading` | Daily is acquiring the device or establishing the stream. |
+| `interrupted` | The track was previously playable but has temporarily stalled — common during network fluctuations or tab backgrounding on iOS. |
+| `playable` | The track is live and renderable. Only when `state === 'playable'` is the `track` field guaranteed to be present. |
+
+### Why the `off` sub-fields matter
+
+```typescript
+const audioState = participant.tracks.audio;
+
+if (audioState.state === 'off') {
+  if (audioState.off?.byUser) {
+    // Participant muted themselves
+  } else if (audioState.off?.byRemoteRequest) {
+    // Owner muted them remotely
+  } else if (audioState.off?.byBandwidth) {
+    // Daily throttled the track due to bandwidth
+  } else if (audioState.off?.byCanSendPermission) {
+    // Participant lacks permission to send this track
+  } else if (audioState.off?.byServerLimit) {
+    // Server-side participant limit reached
+  }
+}
+```
+
+## Track Types
+
+Each `DailyParticipant` carries a `tracks` object of type `DailyParticipantTracks`:
+
+```typescript
+interface DailyParticipantTracks {
+  audio: DailyTrackState;         // microphone
+  video: DailyTrackState;         // camera
+  screenAudio: DailyTrackState;   // screen share audio
+  screenVideo: DailyTrackState;   // screen share video
+  rmpAudio?: DailyTrackState;     // remote media player audio
+  rmpVideo?: DailyTrackState;     // remote media player video
+  [customTrackKey: string]: DailyTrackState | undefined; // custom tracks
+}
+```
+
+### Custom tracks
+
+Custom tracks let you send arbitrary `MediaStreamTrack` objects alongside the standard camera and mic. Start them with `startCustomTrack()` and stop them with `stopCustomTrack()`:
+
+```typescript
+const trackName = await call.startCustomTrack({
+  track: myCanvasStream.getVideoTracks()[0],
+  trackName: 'my-canvas',
+});
+
+// Accessible on the local participant at:
+// call.participants().local.tracks['my-canvas']
+
+await call.stopCustomTrack(trackName);
+```
+
+Custom track keys appear as string index entries in `DailyParticipantTracks`.
+
+## Track Lifecycle
+
+```
+blocked ──► off ──► sendable ──► loading ──► playable
+                                               │
+                                          interrupted
+                                               │
+                                           playable
+```
+
+The path a track takes depends on its type and direction:
+
+- **Local tracks** start as `blocked` (device not yet acquired) or `off` (user hasn't enabled the device), progress through `sendable` and `loading` as the call joins, then reach `playable`.
+- **Remote tracks** typically start as `off` (not yet subscribed) and jump to `loading` → `playable` once subscribed.
+- **Interrupted tracks** can return to `playable` after a transient failure.
+
+## Track Subscription
+
+By default Daily subscribes to tracks from all participants automatically (`subscribeToTracksAutomatically: true`). In large calls, subscribing to every track is wasteful. Disable automatic subscription to control this explicitly.
+
+```typescript
+const call = DailyIframe.createCallObject({
+  subscribeToTracksAutomatically: false,
+});
+```
+
+### `DailyTrackSubscriptionState`
+
+```typescript
+type DailyTrackSubscriptionState = 'staged' | boolean;
+```
+
+| Value | Meaning |
+|-------|---------|
+| `true` | Subscribe to the track (receive it). |
+| `false` | Do not subscribe. |
+| `'staged'` | Receive metadata (SDP negotiated) but do not decode. Staged tracks can transition to `playable` faster when you set them to `true`. |
+
+### `DailyTrackSubscriptionOptions`
+
+```typescript
+type DailyTrackSubscriptionOptions =
+  | DailyTrackSubscriptionState    // applies to all tracks for participant
+  | 'avatar'                       // subscribe to no media, but show user info
+  | {
+      audio?: DailyTrackSubscriptionState;
+      video?: DailyTrackSubscriptionState;
+      screenVideo?: DailyTrackSubscriptionState;
+      screenAudio?: DailyTrackSubscriptionState;
+      custom?: DailyCustomTrackSubscriptionState;
+    };
+```
+
+### Subscribing per participant
+
+```typescript
+// Subscribe to audio only for a participant
+call.updateParticipant(sessionId, {
+  setSubscribedTracks: {
+    audio: true,
+    video: false,
+    screenVideo: 'staged',
+    screenAudio: false,
+  },
+});
+
+// Subscribe to everything for a participant
+call.updateParticipant(sessionId, {
+  setSubscribedTracks: true,
+});
+
+// Stage video for everyone (efficient on-demand loading)
+call.updateParticipants(
+  Object.fromEntries(
+    Object.keys(call.participants())
+      .filter((id) => id !== 'local')
+      .map((id) => [id, { setSubscribedTracks: { video: 'staged', audio: true } }])
+  )
+);
+```
+
+### Global subscription toggle
+
+```typescript
+// Re-enable automatic subscription after disabling it
+call.setSubscribeToTracksAutomatically(true);
+
+// Check current value
+console.log(call.subscribeToTracksAutomatically());
+```
+
+<Warning>
+  `setSubscribedTracks` in `updateParticipant` cannot be used when `subscribeToTracksAutomatically` is `true`. Disable auto-subscription first.
+</Warning>
+
+## Attaching Tracks to Video Elements
+
+The recommended approach for rendering tracks is to use `track-started` and `track-stopped` events:
+
+```typescript
+const videoElements: Map<string, HTMLVideoElement> = new Map();
+
+call.on('track-started', ({ participant, track, type }) => {
+  if (!participant || participant.local) return;
+  if (type !== 'video') return;
+
+  let videoEl = videoElements.get(participant.session_id);
+  if (!videoEl) {
+    videoEl = document.createElement('video');
+    videoEl.autoplay = true;
+    videoEl.playsInline = true;
+    document.getElementById('grid')?.appendChild(videoEl);
+    videoElements.set(participant.session_id, videoEl);
+  }
+
+  videoEl.srcObject = new MediaStream([track]);
+});
+
+call.on('track-stopped', ({ participant, track }) => {
+  // Clear srcObject when track stops
+  const videoEl = videoElements.get(participant?.session_id ?? '');
+  if (videoEl) {
+    videoEl.srcObject = null;
+  }
+});
+```
+
+### Using `persistentTrack` to avoid Safari bugs
+
+Safari has a known bug where remote tracks that unmute while the tab is in the background are not rendered. Using `persistentTrack` instead of `track` avoids this:
+
+```typescript
+// ✅ Preferred: persistentTrack is always available when the track exists,
+// regardless of playable state.
+call.on('participant-updated', ({ participant }) => {
+  const trackState = participant.tracks.video;
+  const track = trackState.persistentTrack;
+
+  if (track) {
+    videoEl.srcObject = new MediaStream([track]);
+  } else {
+    videoEl.srcObject = null;
+  }
+});
+```
+
+From the source:
+
+```javascript
+// src/Participant.js
+// Set "persistent" track field where track is present even if not "playable"
+trackInfo.persistentTrack = track;
+```
+
+And from the type definition comment:
+
+```typescript
+// not-guaranteed-playable reference to the track
+// (it may be present when state !== 'playable')
+// useful, for instance, for avoiding Safari's
+// remote-track-unmute-in-background-tab bug
+persistentTrack?: MediaStreamTrack;
+```
+
+<Tip>
+  For new implementations, always prefer `persistentTrack` over `track` when attaching to a `<video>` element. Only use `track` when you need a guarantee that the media is currently flowing.
+</Tip>
+
+## Track Events
+
+| Event | Fires when | Event object |
+|-------|------------|-------------|
+| `track-started` | A track becomes `playable` | `{ participant, track, type }` |
+| `track-stopped` | A track leaves `playable` state | `{ participant, track, type }` |
+| `participant-updated` | Any track state changes | `{ participant }` — check `tracks` |
+
+The `type` field in `DailyEventObjectTrack` is one of `'video'`, `'audio'`, `'screenVideo'`, `'screenAudio'`, `'rmpVideo'`, `'rmpAudio'`, or a custom track name string.
+
+```typescript
+call.on('track-started', (event) => {
+  const { participant, track, type } = event;
+  console.log(`Track started: ${type} from ${participant?.user_name}`);
+  console.log('Track readyState:', track.readyState);
+});
+```
+
+## isPlayable Logic
+
+Daily determines playability in `src/shared-with-pluot-core/TrackStateUtil.js`:
+
+```javascript
+export function isPlayable(track, { isLocalScreenVideo }) {
+  return (
+    track &&
+    track.readyState === 'live' &&
+    !isTrackMuted(track, { isLocalScreenVideo })
+  );
+}
+```
+
+Note: local screen share video tracks in Chrome become `muted` briefly when screen content is static. Daily treats them as not muted in this case to avoid false `interrupted` states.

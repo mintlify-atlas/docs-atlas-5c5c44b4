@@ -1,0 +1,78 @@
+---
+title: "createTransparentFrame()"
+description: "Create a full-screen transparent iframe overlay. Use this to overlay Daily's call controls on top of your own video UI."
+---
+
+`DailyIframe.createTransparentFrame()` creates a fixed, full-screen, transparent `<iframe>` with `pointer-events: none`, appends it to `document.body`, and returns a `DailyCall` instance. The iframe is invisible and does not intercept mouse/touch events, making it suitable as an overlay layer on top of custom video UI.
+
+## Signature
+
+```typescript
+DailyIframe.createTransparentFrame(properties?: DailyFactoryOptions): DailyCall
+```
+
+<Warning>
+  This method is not supported in React Native environments.
+</Warning>
+
+## Parameters
+
+<ParamField path="properties" type="DailyFactoryOptions">
+  Configuration options. See [DailyFactoryOptions](/api/factory/create-call-object) for the full list. Note that `iframeStyle` is not applied — the frame's CSS is fixed.
+</ParamField>
+
+## Return value
+
+Returns a [`DailyCall`](/api/call/join-leave) instance.
+
+## Iframe CSS
+
+The created iframe always has the following styles applied:
+
+```css
+position: fixed;
+top: 0;
+left: 0;
+width: 100%;
+height: 100%;
+border: 0;
+pointer-events: none;
+```
+
+The `allow` attribute is set to `microphone; camera; autoplay`.
+
+## Layout
+
+The layout is always set to `custom-v1` internally (via [`wrap()`](/api/factory/wrap)). This means Daily renders no standard UI inside the frame — you control what appears using CSS and the call object API.
+
+## Example
+
+```javascript
+import Daily from '@daily-co/daily-js';
+
+// Your own video rendering layer sits behind the transparent frame
+const callFrame = Daily.createTransparentFrame({
+  url: 'https://your-domain.daily.co/room-name',
+  token: 'your-meeting-token',
+});
+
+callFrame.on('joined-meeting', (e) => {
+  // Render participant video tracks in your own UI
+  const participants = e.participants;
+  renderMyVideoUI(participants);
+});
+
+callFrame.on('participant-updated', (e) => {
+  updateMyVideoUI(e.participant);
+});
+
+await callFrame.join();
+```
+
+<Tip>
+  Since `pointer-events: none` is applied to the frame, all click and touch events pass through to the underlying page. This lets you place your own controls below the transparent frame and have them remain interactive.
+</Tip>
+
+<Note>
+  Use `createCallObject()` instead if you want fully headless call control with no iframe at all. Use `createTransparentFrame()` when you want Daily to handle media routing inside an iframe but render all UI yourself.
+</Note>

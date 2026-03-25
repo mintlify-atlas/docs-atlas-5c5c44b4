@@ -1,0 +1,313 @@
+---
+title: "Network Quality"
+description: "Monitor call and network quality in real time, run pre-call connectivity tests, and adapt topology for your users."
+---
+
+Daily provides a suite of APIs for measuring network conditions during a call and before a call starts. Use these to surface quality indicators in your UI, adapt encoding settings, or gate users from joining with poor connections.
+
+## In-call network quality
+
+### getNetworkStats()
+
+Returns a point-in-time snapshot of network quality for the local participant:
+
+```typescript
+const stats = await call.getNetworkStats();
+```
+
+The resolved value is a `DailyNetworkStats` object:
+
+```typescript
+interface DailyNetworkStats {
+  networkState: 'good' | 'warning' | 'bad' | 'unknown';
+  networkStateReasons: networkStateReasons[];
+  stats: Record<string, never> | DailyNetworkStatsData;
+  /** @deprecated use networkState */
+  threshold: 'good' | 'low' | 'very-low';
+  /** @deprecated use networkState */
+  quality: number;
+}
+```
+
+<ResponseField name="networkState" type="'good' | 'warning' | 'bad' | 'unknown'">
+  High-level assessment of current network conditions. `'unknown'` is returned early in a call before enough data is available.
+</ResponseField>
+
+<ResponseField name="networkStateReasons" type="networkStateReasons[]">
+  The specific metrics that caused a `'warning'` or `'bad'` state. Can include:
+
+  - `'sendPacketLoss'` — outbound packet loss is high
+  - `'recvPacketLoss'` — inbound packet loss is high
+  - `'roundTripTime'` — RTT is too high
+  - `'availableOutgoingBitrate'` — available bandwidth is constrained
+</ResponseField>
+
+<ResponseField name="stats" type="DailyNetworkStatsData">
+  Detailed per-metric data. Empty object early in the call.
+
+  <Expandable title="DailyNetworkStatsData">
+    <ResponseField name="latest" type="object">
+      Most recent measurement window:
+
+      | Field | Type | Description |
+      |---|---|---|
+      | `timestamp` | `number` | Unix timestamp (ms) of the measurement |
+      | `recvBitsPerSecond` | `number \| null` | Total inbound bitrate |
+      | `sendBitsPerSecond` | `number \| null` | Total outbound bitrate |
+      | `availableOutgoingBitrate` | `number \| null` | Estimated available send bandwidth |
+      | `networkRoundTripTime` | `number \| null` | RTT in milliseconds |
+      | `videoRecvBitsPerSecond` | `number \| null` | Video inbound bitrate |
+      | `videoSendBitsPerSecond` | `number \| null` | Video outbound bitrate |
+      | `audioRecvBitsPerSecond` | `number \| null` | Audio inbound bitrate |
+      | `audioSendBitsPerSecond` | `number \| null` | Audio outbound bitrate |
+      | `videoRecvPacketLoss` | `number \| null` | Inbound video packet loss (0–1) |
+      | `videoSendPacketLoss` | `number \| null` | Outbound video packet loss (0–1) |
+      | `audioRecvPacketLoss` | `number \| null` | Inbound audio packet loss (0–1) |
+      | `audioSendPacketLoss` | `number \| null` | Outbound audio packet loss (0–1) |
+      | `totalSendPacketLoss` | `number \| null` | Combined send packet loss |
+      | `totalRecvPacketLoss` | `number \| null` | Combined recv packet loss |
+      | `videoRecvJitter` | `number \| null` | Inbound video jitter (ms) |
+      | `videoSendJitter` | `number \| null` | Outbound video jitter (ms) |
+      | `audioRecvJitter` | `number \| null` | Inbound audio jitter (ms) |
+      | `audioSendJitter` | `number \| null` | Outbound audio jitter (ms) |
+    </ResponseField>
+    <ResponseField name="worstVideoRecvPacketLoss" type="number">Peak inbound video packet loss seen this session.</ResponseField>
+    <ResponseField name="worstVideoSendPacketLoss" type="number">Peak outbound video packet loss seen this session.</ResponseField>
+    <ResponseField name="worstAudioRecvPacketLoss" type="number">Peak inbound audio packet loss seen this session.</ResponseField>
+    <ResponseField name="worstAudioSendPacketLoss" type="number">Peak outbound audio packet loss seen this session.</ResponseField>
+    <ResponseField name="worstVideoRecvJitter" type="number">Peak inbound video jitter seen this session.</ResponseField>
+    <ResponseField name="worstVideoSendJitter" type="number">Peak outbound video jitter seen this session.</ResponseField>
+    <ResponseField name="worstAudioRecvJitter" type="number">Peak inbound audio jitter seen this session.</ResponseField>
+    <ResponseField name="worstAudioSendJitter" type="number">Peak outbound audio jitter seen this session.</ResponseField>
+    <ResponseField name="averageNetworkRoundTripTime" type="number">Session-average RTT in milliseconds.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+### network-quality-change event
+
+Subscribe to real-time quality updates instead of polling `getNetworkStats()`:
+
+```typescript
+call.on('network-quality-change', (event) => {
+  // event is DailyNetworkStats merged with DailyEventObjectBase
+  const { networkState, networkStateReasons, stats } = event;
+
+  switch (networkState) {
+    case 'good':
+      showQualityIndicator('green');
+      break;
+    case 'warning':
+      showQualityIndicator('yellow');
+      console.log('Quality degraded due to:', networkStateReasons);
+      break;
+    case 'bad':
+      showQualityIndicator('red');
+      showUserWarning('Your connection quality is poor.');
+      break;
+  }
+});
+```
+
+### Displaying a network quality indicator
+
+```typescript
+function renderNetworkBadge(networkState: string) {
+  const badges = {
+    good: { label: 'Good', color: '#22C55E' },
+    warning: { label: 'Fair', color: '#F59E0B' },
+    bad: { label: 'Poor', color: '#EF4444' },
+    unknown: { label: '…', color: '#6B7280' },
+  };
+  const badge = badges[networkState] ?? badges.unknown;
+  document.getElementById('network-badge')!.textContent = badge.label;
+  document.getElementById('network-badge')!.style.color = badge.color;
+}
+
+call.on('network-quality-change', ({ networkState }) => {
+  renderNetworkBadge(networkState);
+});
+```
+
+## CPU load monitoring
+
+### getCpuLoadStats()
+
+```typescript
+const cpuStats = await call.getCpuLoadStats();
+```
+
+Returns a `DailyCpuLoadStats` object:
+
+```typescript
+interface DailyCpuLoadStats {
+  cpuLoadState: 'low' | 'high';
+  cpuLoadStateReason: 'encode' | 'decode' | 'scheduleDuration' | 'none';
+  stats: { latest: { ... } };
+}
+```
+
+<ResponseField name="cpuLoadState" type="'low' | 'high'">
+  Whether the device is under significant CPU pressure from the call.
+</ResponseField>
+
+<ResponseField name="cpuLoadStateReason" type="'encode' | 'decode' | 'scheduleDuration' | 'none'">
+  The primary cause of high CPU load:
+
+  - `'encode'` — video encoding is consuming too much CPU
+  - `'decode'` — video decoding is consuming too much CPU
+  - `'scheduleDuration'` — thread scheduling delays are high
+  - `'none'` — no specific reason (state is `'low'`)
+</ResponseField>
+
+### cpu-load-change event
+
+```typescript
+call.on('cpu-load-change', ({ cpuLoadState, cpuLoadStateReason }) => {
+  if (cpuLoadState === 'high') {
+    console.warn(`High CPU load: ${cpuLoadStateReason}`);
+    // Consider reducing video quality or tile count
+  }
+});
+```
+
+## Network topology
+
+Daily supports two network topologies: SFU (server-forwarded, the default for most rooms) and peer-to-peer.
+
+```typescript
+// Get current topology
+const { topology } = await call.getNetworkTopology();
+// topology: 'sfu' | 'peer' | 'none'
+
+// Request a topology switch
+const { workerId, error } = await call.setNetworkTopology({
+  topology: 'sfu',
+});
+```
+
+<Warning>
+  Switching topology mid-call causes a brief reconnection for all participants. Use with caution in active calls.
+</Warning>
+
+## Pre-call tests
+
+Run these tests before the user joins to validate connectivity and set expectations.
+
+### testCallQuality()
+
+Simulates an SFU call to measure round-trip time, packet loss, and available bitrate:
+
+```typescript
+const results = await call.testCallQuality();
+// results: DailyCallQualityTestResults
+```
+
+```typescript
+type DailyCallQualityTestResults =
+  | { result: 'good' | 'warning' | 'bad'; data: DailyCallQualityTestData; secondsElapsed: number }
+  | { result: 'aborted'; secondsElapsed: number }
+  | { result: 'failed'; errorMsg: string; secondsElapsed: number };
+
+interface DailyCallQualityTestData {
+  maxRoundTripTime: number | null;
+  avgRoundTripTime: number | null;
+  avgSendPacketLoss: number | null;
+  avgAvailableOutgoingBitrate: number | null;
+  avgSendBitsPerSecond: number | null;
+}
+```
+
+To stop the test early:
+
+```typescript
+call.stopTestCallQuality();
+```
+
+### testPeerToPeerCallQuality()
+
+Tests peer-to-peer connection quality using a live video track:
+
+```typescript
+const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+const [videoTrack] = stream.getVideoTracks();
+
+const results = await call.testPeerToPeerCallQuality({
+  videoTrack,
+  duration: 15, // seconds (optional)
+});
+```
+
+### testWebsocketConnectivity()
+
+Checks WebSocket connectivity to Daily's regional infrastructure:
+
+```typescript
+const results = await call.testWebsocketConnectivity();
+// {
+//   result: 'passed' | 'failed' | 'warning' | 'aborted',
+//   passedRegions: string[],
+//   failedRegions: string[],
+//   abortedRegions: string[],
+// }
+```
+
+Stop the test early:
+
+```typescript
+call.abortTestWebsocketConnectivity();
+```
+
+### testNetworkConnectivity()
+
+Tests general network connectivity using a video track to measure throughput:
+
+```typescript
+const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+const [videoTrack] = stream.getVideoTracks();
+
+const results = await call.testNetworkConnectivity(videoTrack);
+// { result: 'passed' | 'failed' | 'aborted' }
+```
+
+Stop the test early:
+
+```typescript
+call.abortTestNetworkConnectivity();
+```
+
+### test-completed event
+
+All pre-call tests emit `test-completed` when they finish:
+
+```typescript
+call.on('test-completed', ({ test, results }) => {
+  // test: 'call-quality' | 'p2p-call-quality' | 'network-connectivity' | 'websocket-connectivity'
+  console.log(`Test "${test}" finished:`, results);
+});
+```
+
+## Example: pre-call quality check
+
+```typescript
+async function runPreCallCheck() {
+  const call = Daily.createCallObject();
+
+  // Test WebSocket connectivity first
+  const wsResults = await call.testWebsocketConnectivity();
+  if (wsResults.result === 'failed') {
+    return { canJoin: false, reason: 'Cannot reach Daily servers' };
+  }
+
+  // Test call quality
+  const qualityResults = await call.testCallQuality();
+  if (qualityResults.result === 'failed') {
+    return { canJoin: false, reason: 'Pre-call test failed' };
+  }
+
+  return {
+    canJoin: true,
+    quality: qualityResults.result, // 'good' | 'warning' | 'bad'
+    data: qualityResults.result !== 'aborted' ? qualityResults.data : null,
+  };
+}
+```

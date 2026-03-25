@@ -1,0 +1,580 @@
+---
+title: "Streaming and Recording Events"
+description: "Events for recording, live streaming, transcription, remote media players, and dial-in/dial-out in Daily calls."
+---
+
+These events cover cloud recording, live streaming, transcription, remote media players, and SIP/PSTN telephony integrations.
+
+## Recording events
+
+### recording-started
+
+Fired when a recording session starts.
+
+```typescript
+call.on('recording-started', (event) => {
+  console.log('Recording started, ID:', event.recordingId);
+  console.log('Started by:', event.startedBy);
+});
+```
+
+<ResponseField name="local" type="boolean">
+  `true` for local (browser-side) recordings.
+</ResponseField>
+
+<ResponseField name="recordingId" type="string">
+  Unique identifier for this recording, assigned by the Daily cloud.
+</ResponseField>
+
+<ResponseField name="startedBy" type="string">
+  `session_id` of the participant who started the recording.
+</ResponseField>
+
+<ResponseField name="type" type="string">
+  Recording type, e.g. `'cloud'`, `'local'`, `'raw-tracks'`, `'cloud-audio-only'`.
+</ResponseField>
+
+<ResponseField name="layout" type="DailyStreamingLayoutConfig">
+  Layout configuration active at recording start.
+</ResponseField>
+
+<ResponseField name="instanceId" type="string">
+  Identifier for this recording instance, used to correlate events when multiple recordings run concurrently.
+</ResponseField>
+
+---
+
+### recording-stopped
+
+Fired when a recording session ends.
+
+<ResponseField name="instanceId" type="string">
+  The recording instance that stopped.
+</ResponseField>
+
+---
+
+### recording-error
+
+Fired when a recording encounters an error.
+
+<ResponseField name="errorMsg" type="string" required>
+  Human-readable error message.
+</ResponseField>
+
+<ResponseField name="instanceId" type="string">
+  The recording instance that errored.
+</ResponseField>
+
+<ResponseField name="actionTraceId" type="string">
+  Trace ID for correlating the error with a recording action.
+</ResponseField>
+
+---
+
+### recording-data
+
+Fired with raw recording data chunks during a `'local'` recording. Assemble the chunks in order to reconstruct the file.
+
+```typescript
+const chunks: Uint8Array[] = [];
+
+call.on('recording-data', (event) => {
+  chunks.push(event.data);
+  if (event.finished) {
+    const blob = new Blob(chunks, { type: 'video/webm' });
+    const url = URL.createObjectURL(blob);
+    console.log('Recording ready:', url);
+  }
+});
+```
+
+<ResponseField name="data" type="Uint8Array" required>
+  Raw binary chunk of the recording.
+</ResponseField>
+
+<ResponseField name="finished" type="boolean" required>
+  `true` on the final chunk. Indicates the recording is complete and all chunks have been delivered.
+</ResponseField>
+
+---
+
+### recording-upload-completed
+
+Fired when a cloud recording finishes uploading to storage. No payload beyond the base fields.
+
+---
+
+### recording-stats
+
+Fired periodically during an active recording with stats data. No payload beyond the base fields.
+
+---
+
+## Live streaming events
+
+### live-streaming-started
+
+Fired when a live stream starts.
+
+```typescript
+call.on('live-streaming-started', (event) => {
+  console.log('Streaming started, instance:', event.instanceId);
+});
+```
+
+<ResponseField name="layout" type="DailyLiveStreamingLayoutConfig">
+  Layout configuration active at stream start.
+</ResponseField>
+
+<ResponseField name="instanceId" type="string">
+  Identifier for this streaming instance.
+</ResponseField>
+
+---
+
+### live-streaming-updated
+
+Fired when an active live stream's state or endpoint changes.
+
+<ResponseField name="state" type="'connected' | 'interrupted'" required>
+  Current state of the stream.
+</ResponseField>
+
+<ResponseField name="endpoint" type="DailyStreamingEndpoint">
+  The RTMP endpoint associated with this update, if applicable.
+  <Expandable title="properties">
+    <ResponseField name="endpoint" type="string" required>
+      RTMP URL of the streaming endpoint.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="instanceId" type="string">
+  The streaming instance that was updated.
+</ResponseField>
+
+---
+
+### live-streaming-stopped
+
+Fired when a live stream ends.
+
+<ResponseField name="instanceId" type="string">
+  The streaming instance that stopped.
+</ResponseField>
+
+---
+
+### live-streaming-error
+
+Fired when a live stream encounters an error.
+
+<ResponseField name="errorMsg" type="string" required>
+  Human-readable error message.
+</ResponseField>
+
+<ResponseField name="instanceId" type="string">
+  The streaming instance that errored.
+</ResponseField>
+
+<ResponseField name="actionTraceId" type="string">
+  Trace ID for correlating the error with a streaming action.
+</ResponseField>
+
+---
+
+## Transcription events
+
+### transcription-started
+
+Fired when transcription begins. Includes the full configuration that was used to start transcription.
+
+```typescript
+call.on('transcription-started', (event) => {
+  console.log('Transcription started by', event.startedBy);
+  console.log('Language:', event.language, 'Model:', event.model);
+});
+```
+
+<ResponseField name="instanceId" type="string" required>
+  Unique identifier for this transcription instance.
+</ResponseField>
+
+<ResponseField name="transcriptId" type="string">
+  ID of the transcript record, if available.
+</ResponseField>
+
+<ResponseField name="language" type="string" required>
+  Language code used for transcription (e.g. `'en'`).
+</ResponseField>
+
+<ResponseField name="model" type="string" required>
+  Transcription model in use (e.g. `'nova-2'`).
+</ResponseField>
+
+<ResponseField name="tier" type="string">
+  Deepgram tier, if specified.
+</ResponseField>
+
+<ResponseField name="profanity_filter" type="boolean">
+  Whether profanity filtering is enabled.
+</ResponseField>
+
+<ResponseField name="redact" type="Array<string> | Array<boolean> | boolean">
+  Redaction configuration.
+</ResponseField>
+
+<ResponseField name="endpointing" type="number | boolean">
+  Endpointing (pause-detection) configuration.
+</ResponseField>
+
+<ResponseField name="punctuate" type="boolean">
+  Whether automatic punctuation is enabled.
+</ResponseField>
+
+<ResponseField name="extra" type="Record<string, any>">
+  Additional Deepgram options passed through.
+</ResponseField>
+
+<ResponseField name="includeRawResponse" type="boolean">
+  Whether `rawResponse` is included in `transcription-message` events.
+</ResponseField>
+
+<ResponseField name="startedBy" type="string" required>
+  `session_id` of the participant who started transcription.
+</ResponseField>
+
+---
+
+### transcription-stopped
+
+Fired when transcription ends.
+
+<ResponseField name="instanceId" type="string" required>
+  The transcription instance that stopped.
+</ResponseField>
+
+<ResponseField name="updatedBy" type="string" required>
+  `session_id` of the participant who stopped transcription.
+</ResponseField>
+
+---
+
+### transcription-error
+
+Fired when transcription encounters an error.
+
+<ResponseField name="instanceId" type="string" required>
+  The transcription instance that errored.
+</ResponseField>
+
+<ResponseField name="errorMsg" type="string">
+  Human-readable error message, if available.
+</ResponseField>
+
+---
+
+### transcription-message
+
+Fired each time a transcription segment is received.
+
+```typescript
+call.on('transcription-message', (event) => {
+  console.log(`[${event.participantId}] ${event.text}`);
+});
+```
+
+<ResponseField name="participantId" type="string" required>
+  `session_id` of the participant who spoke.
+</ResponseField>
+
+<ResponseField name="text" type="string" required>
+  The transcribed text segment.
+</ResponseField>
+
+<ResponseField name="timestamp" type="Date" required>
+  Timestamp of the transcription segment.
+</ResponseField>
+
+<ResponseField name="rawResponse" type="Record<string, any>" required>
+  The full raw response from the transcription provider.
+</ResponseField>
+
+<ResponseField name="trackType" type="string">
+  The type of audio track transcribed. Values: `'cam-audio'`, `'screen-audio'`, `'rmpAudio'`, or a custom track name.
+</ResponseField>
+
+<ResponseField name="instanceId" type="string">
+  The transcription instance that produced this message.
+</ResponseField>
+
+---
+
+## Remote media player events
+
+### remote-media-player-started
+
+Fired when a remote media player (e.g., a background video) starts.
+
+```typescript
+call.on('remote-media-player-started', (event) => {
+  console.log('Player', event.session_id, 'state:', event.remoteMediaPlayerState.state);
+});
+```
+
+<ResponseField name="updatedBy" type="string" required>
+  `session_id` of the participant who started the player.
+</ResponseField>
+
+<ResponseField name="session_id" type="string" required>
+  Unique session ID for this remote media player instance.
+</ResponseField>
+
+<ResponseField name="remoteMediaPlayerState" type="DailyRemoteMediaPlayerState" required>
+  <Expandable title="properties">
+    <ResponseField name="state" type="'playing' | 'paused' | 'buffering'" required>
+      Current playback state.
+    </ResponseField>
+    <ResponseField name="settings" type="DailyRemoteMediaPlayerSettings" required>
+      Current playback settings (volume, simulcast encodings, etc.).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+### remote-media-player-updated
+
+Fired when a remote media player's state changes. Payload is identical to `remote-media-player-started`.
+
+---
+
+### remote-media-player-stopped
+
+Fired when a remote media player stops.
+
+<ResponseField name="session_id" type="string" required>
+  The player instance that stopped.
+</ResponseField>
+
+<ResponseField name="updatedBy" type="string" required>
+  `session_id` of the participant who stopped the player.
+</ResponseField>
+
+<ResponseField name="reason" type="DailyRemoteMediaPlayerStopReason" required>
+  Why the player stopped. Either `'EOS'` (end of stream) or `'stopped-by-peer'`.
+</ResponseField>
+
+---
+
+## Dial-in events
+
+### dialin-ready
+
+Fired when the SIP endpoint for dial-in is available.
+
+```typescript
+call.on('dialin-ready', (event) => {
+  console.log('Dial-in SIP endpoint:', event.sipEndpoint);
+});
+```
+
+<ResponseField name="sipEndpoint" type="string" required>
+  The SIP URI participants can dial into.
+</ResponseField>
+
+---
+
+### dialin-connected
+
+Fired when a dial-in caller connects.
+
+<ResponseField name="sessionId" type="string" required>
+  Session ID for this dial-in connection.
+</ResponseField>
+
+<ResponseField name="sipHeaders" type="Record<string, any>">
+  SIP headers from the incoming call, if available.
+</ResponseField>
+
+<ResponseField name="sipFrom" type="string">
+  The caller's SIP address, if available.
+</ResponseField>
+
+<ResponseField name="actionTraceId" type="string">
+  Trace ID for correlating with the dial-in action.
+</ResponseField>
+
+---
+
+### dialin-error
+
+Fired when a dial-in session encounters an error.
+
+<ResponseField name="errorMsg" type="string" required>
+  Human-readable error description.
+</ResponseField>
+
+<ResponseField name="sessionId" type="string" required>
+  The dial-in session that errored.
+</ResponseField>
+
+<ResponseField name="type" type="'start-failed' | null">
+  Error type, if known.
+</ResponseField>
+
+<ResponseField name="details" type="object">
+  Additional error details.
+  <Expandable title="properties">
+    <ResponseField name="sipEndpoint" type="string">
+      The SIP endpoint involved, if applicable.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="actionTraceId" type="string">
+  Trace ID for correlating with the triggering action.
+</ResponseField>
+
+---
+
+### dialin-stopped
+
+Fired when a dial-in session ends.
+
+<ResponseField name="sessionId" type="string" required>
+  The dial-in session that ended.
+</ResponseField>
+
+<ResponseField name="sipHeaders" type="Record<string, any>">
+  SIP headers from the session, if available.
+</ResponseField>
+
+<ResponseField name="sipFrom" type="string">
+  The caller's SIP address, if available.
+</ResponseField>
+
+<ResponseField name="actionTraceId" type="string">
+  Trace ID.
+</ResponseField>
+
+---
+
+### dialin-warning
+
+Fired when a non-fatal dial-in warning occurs.
+
+<ResponseField name="errorMsg" type="string" required>
+  Warning message.
+</ResponseField>
+
+<ResponseField name="sessionId" type="string" required>
+  The associated dial-in session.
+</ResponseField>
+
+<ResponseField name="actionTraceId" type="string">
+  Trace ID.
+</ResponseField>
+
+---
+
+## Dial-out events
+
+### dialout-connected
+
+Fired when a dial-out session connects to the remote end.
+
+```typescript
+call.on('dialout-connected', (event) => {
+  console.log('Dial-out connected, session:', event.sessionId);
+});
+```
+
+<ResponseField name="sessionId" type="string">
+  Session ID for this dial-out call.
+</ResponseField>
+
+<ResponseField name="userId" type="string">
+  `userId` specified when starting the dial-out, if any.
+</ResponseField>
+
+<ResponseField name="actionTraceId" type="string">
+  Trace ID.
+</ResponseField>
+
+---
+
+### dialout-answered
+
+Fired when the remote party answers a dial-out call.
+
+<ResponseField name="sessionId" type="string">
+  The dial-out session.
+</ResponseField>
+
+<ResponseField name="userId" type="string">
+  `userId` from start options, if any.
+</ResponseField>
+
+<ResponseField name="actionTraceId" type="string">
+  Trace ID.
+</ResponseField>
+
+---
+
+### dialout-error
+
+Fired when a dial-out session fails.
+
+<ResponseField name="errorMsg" type="string" required>
+  Human-readable error message.
+</ResponseField>
+
+<ResponseField name="sessionId" type="string">
+  The dial-out session that failed.
+</ResponseField>
+
+<ResponseField name="userId" type="string">
+  `userId` from start options, if any.
+</ResponseField>
+
+<ResponseField name="actionTraceId" type="string">
+  Trace ID.
+</ResponseField>
+
+---
+
+### dialout-stopped
+
+Fired when a dial-out session ends.
+
+<ResponseField name="sessionId" type="string">
+  The dial-out session that ended.
+</ResponseField>
+
+<ResponseField name="userId" type="string">
+  `userId` from start options, if any.
+</ResponseField>
+
+<ResponseField name="actionTraceId" type="string">
+  Trace ID.
+</ResponseField>
+
+---
+
+### dialout-warning
+
+Fired when a non-fatal dial-out warning occurs.
+
+<ResponseField name="errorMsg" type="string" required>
+  Warning message.
+</ResponseField>
+
+<ResponseField name="sessionId" type="string">
+  The associated dial-out session.
+</ResponseField>
+
+<ResponseField name="actionTraceId" type="string">
+  Trace ID.
+</ResponseField>

@@ -1,0 +1,292 @@
+---
+title: "Participants"
+description: "Understand the DailyParticipant object, how to list participants, and how to update them."
+---
+
+Every person (or bot) in a Daily room is represented as a `DailyParticipant` object. Daily keeps these objects up to date as media states, permissions, and network conditions change.
+
+## The DailyParticipant Object
+
+```typescript
+interface DailyParticipant {
+  // Identity
+  user_id: string;
+  user_name: string;
+  userData?: unknown;
+  session_id: string;
+  joined_at?: Date;
+  local: boolean;
+  owner: boolean;
+  record: boolean;
+  participantType?: DailyParticipantTypeValues;
+
+  // Media tracks
+  tracks: DailyParticipantTracks;
+
+  // Network
+  networkQualityState?: 'good' | 'warning' | 'bad' | 'unknown';
+  will_eject_at: Date;
+
+  // Permissions
+  permissions: DailyParticipantPermissions;
+}
+```
+
+<ResponseField name="user_id" type="string" required>
+  A stable identifier for the user, set via the meeting token or `setUserName`. Persists across reconnects within the same user session.
+</ResponseField>
+
+<ResponseField name="session_id" type="string" required>
+  A unique identifier for this specific join event. Changes on every `join()` call and is the key used in `participants()` and `updateParticipant()`.
+</ResponseField>
+
+<ResponseField name="local" type="boolean" required>
+  `true` for the local participant. The local participant is always available at `participants().local`.
+</ResponseField>
+
+<ResponseField name="owner" type="boolean" required>
+  `true` when the participant joined with an owner-level meeting token or was granted owner permissions.
+</ResponseField>
+
+<ResponseField name="tracks" type="DailyParticipantTracks" required>
+  All media track states for this participant. See [Tracks and Media](/concepts/tracks) for the full breakdown.
+
+  <Expandable title="DailyParticipantTracks structure">
+    ```typescript
+    interface DailyParticipantTracks {
+      audio: DailyTrackState;
+      video: DailyTrackState;
+      screenAudio: DailyTrackState;
+      screenVideo: DailyTrackState;
+      rmpAudio?: DailyTrackState;   // remote media player
+      rmpVideo?: DailyTrackState;   // remote media player
+      [customTrackKey: string]: DailyTrackState | undefined;
+    }
+    ```
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="permissions" type="DailyParticipantPermissions" required>
+  Current send/receive/admin permissions for the participant.
+
+  <Expandable title="DailyParticipantPermissions structure">
+    ```typescript
+    interface DailyParticipantPermissions {
+      hasPresence: boolean;
+      canSend: Set<'video' | 'audio' | 'screenVideo' | 'screenAudio' | 'customVideo' | 'customAudio'> | boolean;
+      canReceive: DailyParticipantCanReceivePermission;
+      canAdmin: Set<'participants' | 'streaming' | 'transcription'> | boolean;
+    }
+    ```
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="networkQualityState" type="'good' | 'warning' | 'bad' | 'unknown'">
+  The participant's network quality as assessed by Daily. Updated via `network-quality-change` events.
+</ResponseField>
+
+<ResponseField name="userData" type="unknown">
+  Arbitrary JSON data set by the client via `setUserData()` or the `userData` join option. Visible to all participants.
+</ResponseField>
+
+<ResponseField name="participantType" type="DailyParticipantTypeValues">
+  Set for non-human participants. One of `'remote-media-player'`, `'sip-dial-in'`, `'sip-dial-out'`, `'pstn-dial-in'`, `'pstn-dial-out'`, or `'unknown'`.
+</ResponseField>
+
+## Listing Participants
+
+### `participants()`
+
+Returns a `DailyParticipantsObject` — a flat map of all participants currently visible to the local client.
+
+```typescript
+interface DailyParticipantsObject {
+  local: DailyParticipant;
+  [sessionId: string]: DailyParticipant;
+}
+```
+
+```typescript
+const { local, ...remotes } = call.participants();
+
+console.log('My session:', local.session_id);
+console.log('Remote count:', Object.keys(remotes).length);
+
+for (const [sessionId, participant] of Object.entries(remotes)) {
+  console.log(participant.user_name, sessionId);
+}
+```
+
+<Note>
+  The `local` key is always present. Remote participants are keyed by their `session_id`.
+</Note>
+
+### `participantCounts()`
+
+Returns aggregate counts without full participant data — useful for display when you don't need individual details.
+
+```typescript
+interface DailyParticipantCounts {
+  present: number; // participants visible via participants()
+  hidden: number;  // participants with hasPresence: false
+}
+```
+
+```typescript
+const { present, hidden } = call.participantCounts();
+console.log(`${present} visible, ${hidden} hidden`);
+```
+
+Listen for `participant-counts-updated` to keep this value current.
+
+### `waitingParticipants()` <span style={{fontSize: '0.8em', color: 'gray'}}>call object mode only</span>
+
+Returns participants waiting in a knock-to-join lobby. Only available in call object mode.
+
+```typescript
+interface DailyWaitingParticipant {
+  id: string;
+  name: string;
+  awaitingAccess: SpecifiedDailyAccess;
+}
+```
+
+```typescript
+const waiting = call.waitingParticipants();
+
+for (const [id, p] of Object.entries(waiting)) {
+  console.log(`${p.name} is waiting`);
+}
+```
+
+Grant or deny access:
+
+```typescript
+// Grant one participant
+await call.updateWaitingParticipant(id, { grantRequestedAccess: true });
+
+// Deny all waiting participants
+await call.updateWaitingParticipants(
+  Object.fromEntries(
+    Object.keys(call.waitingParticipants()).map((id) => [
+      id,
+      { grantRequestedAccess: false },
+    ])
+  )
+);
+```
+
+## Updating Participants
+
+### `updateParticipant(sessionId, options)`
+
+Send a change request for a single participant. Returns the `DailyCall` instance for chaining.
+
+```typescript
+call.updateParticipant(
+  sessionId: string,
+  options: DailyParticipantUpdateOptions
+): DailyCall
+```
+
+<ParamField body="setAudio" type="boolean">
+  Mute (`false`) or request unmute (`true`) for the participant's microphone.
+</ParamField>
+
+<ParamField body="setVideo" type="boolean">
+  Mute (`false`) or request unmute (`true`) for the participant's camera.
+</ParamField>
+
+<ParamField body="setScreenShare" type="false">
+  Stop a remote participant's screen share. Can only be set to `false` (you can only stop, not start, a remote screen share).
+</ParamField>
+
+<ParamField body="setSubscribedTracks" type="DailyTrackSubscriptionOptions">
+  Control which of this participant's tracks the local client receives. See [Track Subscription](/concepts/tracks#track-subscription).
+</ParamField>
+
+<ParamField body="eject" type="true">
+  Remove the participant from the call. Can only be set to `true`. Requires owner permissions.
+</ParamField>
+
+<ParamField body="updatePermissions" type="DailyParticipantPermissionsUpdate">
+  Change the participant's `hasPresence`, `canSend`, `canReceive`, or `canAdmin` permissions. Requires owner permissions.
+</ParamField>
+
+<ParamField body="styles" type="DailyParticipantCss">
+  Apply CSS overrides to this participant's video tiles (iframe mode only).
+</ParamField>
+
+### `updateParticipants(updates)`
+
+Apply updates to multiple participants in a single call.
+
+```typescript
+call.updateParticipants({
+  [sessionId: string]: DailyParticipantUpdateOptions;
+}): DailyCall
+```
+
+## Code Examples
+
+<CodeGroup>
+
+```typescript Mute a remote participant
+// Mute a specific participant's mic (owner only)
+call.updateParticipant(sessionId, { setAudio: false });
+```
+
+```typescript Eject a participant
+// Remove a participant from the call (owner only)
+call.updateParticipant(sessionId, { eject: true });
+```
+
+```typescript Mute all remotes
+// Mute every remote participant's mic at once
+const updates = Object.fromEntries(
+  Object.keys(call.participants())
+    .filter((id) => id !== 'local')
+    .map((id) => [id, { setAudio: false }])
+);
+call.updateParticipants(updates);
+```
+
+```typescript Restrict send permissions
+// Prevent a participant from sending video or screen share
+call.updateParticipant(sessionId, {
+  updatePermissions: {
+    canSend: ['audio'], // audio only
+  },
+});
+```
+
+</CodeGroup>
+
+## Participant Events
+
+React to participant state changes by subscribing to these events:
+
+| Event | Fires when |
+|-------|------------|
+| `participant-joined` | A remote participant enters the room |
+| `participant-updated` | Any field on a participant changes (mute, network quality, etc.) |
+| `participant-left` | A remote participant leaves or is ejected |
+| `participant-counts-updated` | The aggregate counts returned by `participantCounts()` change |
+| `waiting-participant-added` | A participant enters the knock-to-join lobby |
+| `waiting-participant-updated` | A waiting participant's state changes |
+| `waiting-participant-removed` | A waiting participant leaves the lobby or is admitted |
+
+```typescript
+call.on('participant-joined', ({ participant }) => {
+  console.log(`${participant.user_name} joined`);
+});
+
+call.on('participant-updated', ({ participant }) => {
+  const audioState = participant.tracks.audio.state;
+  console.log(`${participant.user_name} audio is ${audioState}`);
+});
+
+call.on('participant-left', ({ participant, reason }) => {
+  console.log(`${participant.user_name} left`, reason ?? 'normally');
+});
+```

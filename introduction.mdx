@@ -1,0 +1,115 @@
+---
+title: "Introduction"
+description: "daily-js is the front-end JavaScript SDK for adding real-time video and audio calls to your web applications."
+---
+
+## What is daily-js?
+
+`daily-js` (`@daily-co/daily-js`) is Daily's open-source JavaScript library that lets you embed WebRTC-based video and audio calls into any web application. It handles all the complexity of WebRTC — signaling, media negotiation, network traversal, and more — so you can focus on building your product.
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Get a working video call running in under 5 minutes
+  </Card>
+  <Card title="Installation" icon="package" href="/installation">
+    Install daily-js via npm/yarn or a CDN script tag
+  </Card>
+  <Card title="Call Modes" icon="grid-2" href="/concepts/call-modes">
+    Choose between iframe-based or headless call object mode
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/factory/create-call-object">
+    Explore the full API surface
+  </Card>
+</CardGroup>
+
+## Two integration modes
+
+daily-js supports two primary ways to integrate video calls into your app:
+
+### Iframe mode (Prebuilt UI)
+
+Daily manages a full-featured call UI inside an `<iframe>`. You get a complete video call experience — participant tiles, controls, chat, and more — with minimal code.
+
+```javascript
+const callFrame = DailyIframe.createFrame();
+await callFrame.join({ url: 'https://your-domain.daily.co/room-name' });
+```
+
+Best for: teams that want a working video call UI quickly, or want to embed Daily's Prebuilt UI.
+
+### Call object mode (Headless)
+
+Daily manages audio/video streams with no UI of its own. You have full control over the participant interface and can build any custom design.
+
+```javascript
+const callObject = DailyIframe.createCallObject();
+await callObject.join({ url: 'https://your-domain.daily.co/room-name' });
+```
+
+Best for: teams building fully custom video UIs or integrating Daily into existing interfaces.
+
+## Key features
+
+<CardGroup cols={2}>
+  <Card title="Participant management" icon="users">
+    Track participants, control audio/video, manage permissions, and handle waiting rooms
+  </Card>
+  <Card title="Recording" icon="circle-dot">
+    Cloud and local recording with custom layout presets and compositing
+  </Card>
+  <Card title="Live streaming" icon="signal-stream">
+    Stream to any RTMP endpoint with multiple layout options
+  </Card>
+  <Card title="Transcription" icon="closed-captioning">
+    Real-time transcription powered by Deepgram with language and model selection
+  </Card>
+  <Card title="Screen sharing" icon="display">
+    Share screens with configurable quality presets
+  </Card>
+  <Card title="Custom tracks" icon="sliders">
+    Send custom audio and video tracks alongside camera/mic streams
+  </Card>
+  <Card title="Video processing" icon="wand-magic-sparkles">
+    Background blur and virtual backgrounds powered by Banuba
+  </Card>
+  <Card title="Network diagnostics" icon="chart-network">
+    Monitor network quality and run pre-call connectivity tests
+  </Card>
+</CardGroup>
+
+## Browser support
+
+daily-js supports all modern browsers and React Native.
+
+| Browser | Support |
+|---------|---------|
+| Chrome 61+ | Full support |
+| Firefox | Full support |
+| Safari | Full support |
+| Edge | Full support |
+| React Native | Full support (via `daily-react-native`) |
+
+Use `DailyIframe.supportedBrowser()` to detect capabilities at runtime:
+
+```javascript
+const { supported, supportsScreenShare, supportsVideoProcessing } = DailyIframe.supportedBrowser();
+
+if (!supported) {
+  // Show an unsupported browser message
+}
+```
+
+## TypeScript support
+
+daily-js ships with comprehensive TypeScript type definitions in `index.d.ts`. All event payloads, method parameters, and return types are fully typed.
+
+```typescript
+import Daily, { DailyCall, DailyParticipant, DailyEvent } from '@daily-co/daily-js';
+
+const call: DailyCall = Daily.createCallObject();
+
+call.on('participant-joined', (event) => {
+  const participant: DailyParticipant = event.participant;
+  console.log('Joined:', participant.user_name);
+});
+```

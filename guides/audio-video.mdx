@@ -1,0 +1,332 @@
+---
+title: "Audio and Video Controls"
+description: "Manage local and remote audio/video tracks, switch input and output devices, and monitor audio levels in a Daily call."
+---
+
+Daily gives you fine-grained control over microphone and camera state, device selection, and audio level monitoring — both before and during a call.
+
+## Muting and unmuting
+
+Check the current mute state with `localAudio()` and `localVideo()`, then toggle with the matching setters.
+
+```javascript
+const call = Daily.createCallObject();
+
+// Read current state
+const isMicOn = call.localAudio();   // true = mic is sending
+const isCamOn = call.localVideo();   // true = camera is sending
+
+// Mute the microphone
+call.setLocalAudio(false);
+
+// Unmute the microphone
+call.setLocalAudio(true);
+
+// Turn the camera off
+call.setLocalVideo(false);
+```
+
+`setLocalAudio` accepts an optional second argument:
+
+<ParamField path="options.forceDiscardTrack" type="boolean">
+  When `true`, the underlying `MediaStreamTrack` is discarded (stopped) on
+  mute rather than kept alive. Use this when you want the camera indicator
+  light to turn off on mute.
+</ParamField>
+
+```javascript
+// Stop the camera track entirely when muting
+call.setLocalAudio(false, { forceDiscardTrack: true });
+```
+
+## Starting camera before joining
+
+Call `startCamera()` to acquire device permissions and start the camera/mic pipeline before the user joins a room. This lets you display a preview and confirm device selection on a pre-join screen.
+
+```javascript
+// Request permissions and start preview
+const devices = await call.startCamera();
+console.log('Camera:', devices.camera);
+console.log('Mic:', devices.mic);
+
+// Later, join with camera already running
+await call.join({ url: 'https://your-domain.daily.co/room-name' });
+```
+
+You can also pass `DailyCallOptions` to `startCamera()` to pre-configure devices or input settings:
+
+```javascript
+await call.startCamera({
+  videoSource: 'environment', // prefer rear camera on mobile
+  audioSource: myMicTrack,
+});
+```
+
+## Joining with audio or video off
+
+Pass `startAudioOff` or `startVideoOff` to `join()` to enter muted:
+
+```javascript
+await call.join({
+  url: 'https://your-domain.daily.co/room-name',
+  startAudioOff: true,
+  startVideoOff: false,
+});
+```
+
+<Note>
+  These options override any room-level defaults set in your Daily dashboard.
+  If the room was created with `start_audio_off: true`, participants will still
+  join muted even without setting this flag.
+</Note>
+
+## Enumerating available devices
+
+Use `enumerateDevices()` to get all available media devices:
+
+```javascript
+const { devices } = await call.enumerateDevices();
+
+const cameras = devices.filter(d => d.kind === 'videoinput');
+const mics    = devices.filter(d => d.kind === 'audioinput');
+const speakers = devices.filter(d => d.kind === 'audiooutput');
+
+cameras.forEach(cam => {
+  console.log(cam.label, cam.deviceId, cam.facing); // facing: 'user'|'environment'
+});
+```
+
+Each entry is a `DailyMediaDeviceInfo` — a superset of `MediaDeviceInfo` with an optional `facing` field (`'user'` | `'environment'`) for cameras on mobile devices.
+
+## Reading the active devices
+
+`getInputDevices()` returns the devices currently in use (or expected to be used):
+
+```javascript
+const { camera, mic, speaker } = await call.getInputDevices();
+// Each is {} if no device is active, or a MediaDeviceInfo object
+console.log('Active camera:', camera);
+```
+
+The return type is `DailyDeviceInfos`:
+
+```typescript
+interface DailyDeviceInfos {
+  camera:  {} | DailyMediaDeviceInfo;
+  mic:     {} | MediaDeviceInfo;
+  speaker: {} | MediaDeviceInfo;
+}
+```
+
+## Switching input devices
+
+Use `setInputDevicesAsync()` to switch the active camera or microphone mid-call:
+
+<ParamField path="audioDeviceId" type="string | false | null">
+  The `deviceId` of the microphone to use. Pass `false` or `null` to clear a
+  previously set device and fall back to the system default.
+</ParamField>
+
+<ParamField path="videoDeviceId" type="string | false | null">
+  The `deviceId` of the camera to use.
+</ParamField>
+
+<ParamField path="audioSource" type="MediaStreamTrack | false">
+  A raw `MediaStreamTrack` to use as the microphone source instead of a device
+  ID. Pass `false` to remove a previously set custom source.
+</ParamField>
+
+<ParamField path="videoSource" type="MediaStreamTrack | false">
+  A raw `MediaStreamTrack` to use as the camera source.
+</ParamField>
+
+```javascript
+// Switch to a specific camera by deviceId
+const { devices } = await call.enumerateDevices();
+const rearCamera = devices.find(
+  d => d.kind === 'videoinput' && d.facing === 'environment'
+);
+
+if (rearCamera) {
+  await call.setInputDevicesAsync({ videoDeviceId: rearCamera.deviceId });
+}
+
+// Switch microphone and camera at the same time
+await call.setInputDevicesAsync({
+  audioDeviceId: selectedMicId,
+  videoDeviceId: selectedCamId,
+});
+
+// Use a pre-captured MediaStreamTrack as the camera source
+const [track] = canvasStream.getVideoTracks();
+await call.setInputDevicesAsync({ videoSource: track });
+```
+
+## Switching the output device
+
+Use `setOutputDeviceAsync()` to change the speaker or audio output device:
+
+```javascript
+const speakers = devices.filter(d => d.kind === 'audiooutput');
+const headphones = speakers.find(d => d.label.includes('Headphones'));
+
+if (headphones) {
+  await call.setOutputDeviceAsync({ outputDeviceId: headphones.deviceId });
+}
+```
+
+<Note>
+  `setOutputDeviceAsync()` is only supported in browsers that implement
+  `HTMLMediaElement.setSinkId()`. Chrome and Edge support it; Firefox and Safari
+  do not as of this writing.
+</Note>
+
+## Cycling camera and mic
+
+For mobile or simple use cases, `cycleCamera()` and `cycleMic()` rotate through available devices without you having to enumerate them manually:
+
+```javascript
+// Flip between front and rear camera
+const { device } = await call.cycleCamera();
+console.log('Now using:', device?.label);
+
+// Prefer switching to a different facing mode (front ↔ rear)
+const { device: nextCam } = await call.cycleCamera({
+  preferDifferentFacingMode: true,
+});
+
+// Cycle to the next microphone
+const { device: nextMic } = await call.cycleMic();
+```
+
+## Device change events
+
+Listen for `available-devices-updated` when the system's device list changes (e.g., a USB camera is plugged in), and `selected-devices-updated` when the active devices change:
+
+```javascript
+call.on('available-devices-updated', ({ availableDevices }) => {
+  // availableDevices: MediaDeviceInfo[]
+  console.log('Device list changed:', availableDevices);
+  refreshDeviceSelectors(availableDevices);
+});
+
+call.on('selected-devices-updated', ({ devices }) => {
+  // devices: DailyDeviceInfos
+  console.log('Active camera:', devices.camera);
+  console.log('Active mic:', devices.mic);
+  console.log('Active speaker:', devices.speaker);
+});
+```
+
+## Monitoring local audio level
+
+Daily can poll the local participant's microphone volume and emit it as an event, which is useful for building a mic-level indicator.
+
+<Steps>
+  <Step title="Start the observer">
+    ```javascript
+    // Poll every 100 ms (default)
+    await call.startLocalAudioLevelObserver();
+
+    // Or specify a custom interval in milliseconds
+    await call.startLocalAudioLevelObserver(200);
+    ```
+  </Step>
+
+  <Step title="Listen for level events">
+    ```javascript
+    call.on('local-audio-level', ({ audioLevel }) => {
+      // audioLevel is a number from 0.0 to 1.0
+      micMeter.style.width = `${audioLevel * 100}%`;
+    });
+    ```
+  </Step>
+
+  <Step title="Read the level imperatively (optional)">
+    ```javascript
+    // Any time after the observer is started:
+    const level = call.getLocalAudioLevel(); // 0.0–1.0
+    ```
+  </Step>
+
+  <Step title="Stop the observer when no longer needed">
+    ```javascript
+    call.stopLocalAudioLevelObserver();
+    ```
+  </Step>
+</Steps>
+
+```javascript
+// Check whether the observer is currently running
+const isRunning = call.isLocalAudioLevelObserverRunning();
+```
+
+## Monitoring remote participants' audio levels
+
+To monitor the audio levels of all remote participants simultaneously (useful for displaying speaking indicators):
+
+```javascript
+// Start polling remote audio levels every 150 ms
+await call.startRemoteParticipantsAudioLevelObserver(150);
+
+call.on('remote-participants-audio-level', ({ participantsAudioLevel }) => {
+  // participantsAudioLevel: { [sessionId: string]: number }
+  for (const [sessionId, level] of Object.entries(participantsAudioLevel)) {
+    const tile = document.getElementById(`tile-${sessionId}`);
+    if (tile) {
+      tile.classList.toggle('speaking', level > 0.05);
+    }
+  }
+});
+
+// Read levels imperatively
+const levels = call.getRemoteParticipantsAudioLevel();
+
+// Stop when done
+call.stopRemoteParticipantsAudioLevelObserver();
+```
+
+```javascript
+const isRemoteRunning = call.isRemoteParticipantsAudioLevelObserverRunning();
+```
+
+## Complete device-switcher example
+
+```javascript
+async function buildDeviceSwitcher(call) {
+  const { devices } = await call.enumerateDevices();
+
+  const camSelect = document.getElementById('camera-select');
+  const micSelect = document.getElementById('mic-select');
+  const spkSelect = document.getElementById('speaker-select');
+
+  // Populate selects
+  for (const d of devices) {
+    const opt = new Option(d.label || d.deviceId, d.deviceId);
+    if (d.kind === 'videoinput')  camSelect.append(opt.cloneNode(true));
+    if (d.kind === 'audioinput')  micSelect.append(opt.cloneNode(true));
+    if (d.kind === 'audiooutput') spkSelect.append(opt.cloneNode(true));
+  }
+
+  camSelect.onchange = () =>
+    call.setInputDevicesAsync({ videoDeviceId: camSelect.value });
+
+  micSelect.onchange = () =>
+    call.setInputDevicesAsync({ audioDeviceId: micSelect.value });
+
+  spkSelect.onchange = () =>
+    call.setOutputDeviceAsync({ outputDeviceId: spkSelect.value });
+
+  // Keep in sync with hot-plug events
+  call.on('available-devices-updated', ({ availableDevices }) => {
+    // Re-populate selects with the updated device list
+    [camSelect, micSelect, spkSelect].forEach(s => (s.innerHTML = ''));
+    for (const d of availableDevices) {
+      const opt = new Option(d.label || d.deviceId, d.deviceId);
+      if (d.kind === 'videoinput')  camSelect.append(opt.cloneNode(true));
+      if (d.kind === 'audioinput')  micSelect.append(opt.cloneNode(true));
+      if (d.kind === 'audiooutput') spkSelect.append(opt.cloneNode(true));
+    }
+  });
+}
+```

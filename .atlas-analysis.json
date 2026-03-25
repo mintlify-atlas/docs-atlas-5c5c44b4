@@ -1,0 +1,149 @@
+{
+  "projectType": "sdk-library",
+  "projectName": "daily-js",
+  "projectDescription": "A front-end JavaScript SDK for embedding real-time video and audio calls into web applications using WebRTC.",
+  "theme": "sequoia",
+  "primaryColor": "#fc6151",
+  "lightColor": "#141c24",
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/call-modes",
+              "concepts/participants",
+              "concepts/tracks",
+              "concepts/events"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/audio-video",
+              "guides/screen-sharing",
+              "guides/recording",
+              "guides/live-streaming",
+              "guides/transcription",
+              "guides/custom-tracks"
+            ]
+          },
+          {
+            "group": "Advanced",
+            "pages": [
+              "advanced/permissions",
+              "advanced/network-quality",
+              "advanced/input-settings",
+              "advanced/theming",
+              "advanced/dialin-dialout"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Factory Methods",
+            "pages": [
+              "api/factory/create-call-object",
+              "api/factory/create-frame",
+              "api/factory/wrap",
+              "api/factory/create-transparent-frame"
+            ]
+          },
+          {
+            "group": "Call Methods",
+            "pages": [
+              "api/call/join-leave",
+              "api/call/participants",
+              "api/call/media-controls",
+              "api/call/recording",
+              "api/call/streaming",
+              "api/call/messaging"
+            ]
+          },
+          {
+            "group": "Events",
+            "pages": [
+              "api/events/overview",
+              "api/events/participant-events",
+              "api/events/media-events",
+              "api/events/streaming-events"
+            ]
+          },
+          {
+            "group": "Types",
+            "pages": [
+              "api/types/participant",
+              "api/types/track",
+              "api/types/settings"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Iframe-based and call object (headless) integration modes",
+    "Real-time video and audio with WebRTC (SFU and P2P topology)",
+    "Participant management with granular permissions (canSend, canReceive, canAdmin)",
+    "Cloud recording with custom layout support",
+    "Live streaming to RTMP endpoints",
+    "Real-time transcription via Deepgram",
+    "Screen sharing and custom media tracks",
+    "Background blur and virtual background video processing",
+    "Noise cancellation audio processing",
+    "Dial-in and dial-out (SIP/PSTN) support",
+    "Network quality monitoring and diagnostics",
+    "Custom tray buttons and custom integrations (iframe embeds)",
+    "TypeScript type definitions included"
+  ],
+  "publicApiSurface": [
+    "DailyIframe.createCallObject()",
+    "DailyIframe.createFrame()",
+    "DailyIframe.wrap()",
+    "DailyIframe.createTransparentFrame()",
+    "DailyIframe.supportedBrowser()",
+    "DailyIframe.version()",
+    "DailyIframe.getCallInstance()",
+    "call.join()",
+    "call.leave()",
+    "call.destroy()",
+    "call.participants()",
+    "call.updateParticipant()",
+    "call.updateParticipants()",
+    "call.localAudio() / setLocalAudio()",
+    "call.localVideo() / setLocalVideo()",
+    "call.startScreenShare() / stopScreenShare()",
+    "call.startRecording() / stopRecording()",
+    "call.startLiveStreaming() / stopLiveStreaming()",
+    "call.startTranscription() / stopTranscription()",
+    "call.startCustomTrack() / stopCustomTrack()",
+    "call.updateInputSettings()",
+    "call.updateSendSettings()",
+    "call.updateReceiveSettings()",
+    "call.setTheme()",
+    "call.sendAppMessage()",
+    "call.on() / once() / off()",
+    "call.meetingState()",
+    "call.room()",
+    "call.getNetworkStats()",
+    "call.testCallQuality()",
+    "call.startDialOut() / stopDialOut()",
+    "call.enumerateDevices()",
+    "call.setInputDevicesAsync()",
+    "call.preAuth()"
+  ]
+}

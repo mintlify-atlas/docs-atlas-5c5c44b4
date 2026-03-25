@@ -1,0 +1,312 @@
+---
+title: "Live Streaming Methods"
+description: "Start and manage live streams, transcription, and remote media playback in a Daily call."
+---
+
+## Live streaming
+
+### startLiveStreaming()
+
+Start live streaming the call to one or more RTMP endpoints.
+
+```typescript
+startLiveStreaming(options: DailyLiveStreamingOptions<'start'>): void
+```
+
+<ParamField path="options" type="DailyLiveStreamingOptions" required>
+  <Expandable title="DailyLiveStreamingOptions fields">
+    <ParamField path="rtmpUrl" type="string | string[]">
+      RTMP URL or array of URLs to stream to (e.g. `'rtmps://live.example.com/live/stream-key'`).
+    </ParamField>
+    <ParamField path="endpoints" type="DailyStreamingEndpoint[]">
+      Alternative to `rtmpUrl`: an array of endpoint objects `{ endpoint: string }`. Allows adding/removing endpoints without restarting the stream.
+    </ParamField>
+    <ParamField path="layout" type="DailyLiveStreamingLayoutConfig">
+      Composite layout configuration. Same layout options as recording, except `audio-only` is not supported. See [Layout configs](/api/call/recording#layout-configs).
+    </ParamField>
+    <ParamField path="width" type="number">
+      Output width in pixels.
+    </ParamField>
+    <ParamField path="height" type="number">
+      Output height in pixels.
+    </ParamField>
+    <ParamField path="fps" type="number">
+      Output frame rate.
+    </ParamField>
+    <ParamField path="videoBitrate" type="number">
+      Video bitrate in kbps.
+    </ParamField>
+    <ParamField path="audioBitrate" type="number">
+      Audio bitrate in kbps.
+    </ParamField>
+    <ParamField path="backgroundColor" type="string">
+      Composite background color (hex).
+    </ParamField>
+    <ParamField path="instanceId" type="string">
+      Unique identifier for this stream. Required for multiple simultaneous streams.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### updateLiveStreaming()
+
+Update the layout of a running live stream.
+
+```typescript
+updateLiveStreaming(options: {
+  layout?: DailyLiveStreamingLayoutConfig<'update'>;
+  instanceId?: string;
+}): void
+```
+
+### addLiveStreamingEndpoints()
+
+Add new RTMP endpoints to a running live stream without interrupting it.
+
+```typescript
+addLiveStreamingEndpoints(options: {
+  endpoints: DailyStreamingEndpoint[];
+  instanceId?: string;
+}): void
+```
+
+### removeLiveStreamingEndpoints()
+
+Remove RTMP endpoints from a running live stream.
+
+```typescript
+removeLiveStreamingEndpoints(options: {
+  endpoints: DailyStreamingEndpoint[];
+  instanceId?: string;
+}): void
+```
+
+### stopLiveStreaming()
+
+Stop a live stream.
+
+```typescript
+stopLiveStreaming(options?: { instanceId: string }): void
+```
+
+### Live streaming events
+
+| Event | Payload | Description |
+|---|---|---|
+| `live-streaming-started` | `{ layout?, instanceId? }` | Stream has started |
+| `live-streaming-updated` | `{ endpoint?, state, instanceId? }` | Stream state changed (`'connected'` or `'interrupted'`) |
+| `live-streaming-stopped` | `{ instanceId? }` | Stream has stopped |
+| `live-streaming-error` | `{ errorMsg, instanceId?, actionTraceId? }` | Stream error occurred |
+
+---
+
+## Transcription
+
+Daily uses [Deepgram](https://deepgram.com) for real-time transcription.
+
+### startTranscription()
+
+Start real-time transcription.
+
+```typescript
+startTranscription(options?: DailyTranscriptionDeepgramOptions): void
+```
+
+<ParamField path="options" type="DailyTranscriptionDeepgramOptions">
+  <Expandable title="DailyTranscriptionDeepgramOptions fields">
+    <ParamField path="language" type="string">
+      BCP-47 language code (e.g. `'en-US'`, `'es'`). Defaults to `'en'`.
+    </ParamField>
+    <ParamField path="model" type="string">
+      Deepgram model to use (e.g. `'nova-2'`, `'nova-2-meeting'`).
+    </ParamField>
+    <ParamField path="tier" type="string">
+      Deepgram tier (e.g. `'enhanced'`, `'base'`).
+    </ParamField>
+    <ParamField path="profanity_filter" type="boolean">
+      Filter profanity from the transcription output.
+    </ParamField>
+    <ParamField path="redact" type="Array<string> | Array<boolean> | boolean">
+      Redact sensitive information (PII) from the transcript.
+    </ParamField>
+    <ParamField path="endpointing" type="number | boolean">
+      Endpointing sensitivity. A number specifies milliseconds of silence before an utterance ends.
+    </ParamField>
+    <ParamField path="punctuate" type="boolean">
+      Add punctuation to the transcript.
+    </ParamField>
+    <ParamField path="extra" type="Record<string, any>">
+      Additional Deepgram parameters to pass through.
+    </ParamField>
+    <ParamField path="includeRawResponse" type="boolean">
+      Include Deepgram's raw response in `transcription-message` events.
+    </ParamField>
+    <ParamField path="instanceId" type="string">
+      Unique identifier for this transcription session.
+    </ParamField>
+    <ParamField path="participants" type="string[]">
+      Limit transcription to specific participant session IDs.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### updateTranscription()
+
+Update the participants being transcribed.
+
+```typescript
+updateTranscription(options: DailyTranscriptionUpdateOptions): void
+```
+
+<ParamField path="options.participants" type="string[]" required>
+  Array of session IDs to transcribe.
+</ParamField>
+<ParamField path="options.instanceId" type="string">
+  Instance ID of the transcription session to update.
+</ParamField>
+
+### stopTranscription()
+
+Stop transcription.
+
+```typescript
+stopTranscription(options?: DailyTranscriptionStopOptions): void
+```
+
+<ParamField path="options.instanceId" type="string">
+  Instance ID of the transcription to stop.
+</ParamField>
+
+### Transcription events
+
+| Event | Payload | Description |
+|---|---|---|
+| `transcription-started` | `{ instanceId, language, model, startedBy, ... }` | Transcription has started |
+| `transcription-message` | `{ participantId, text, timestamp, rawResponse? }` | A transcription segment arrived |
+| `transcription-stopped` | `{ instanceId, updatedBy }` | Transcription has stopped |
+| `transcription-error` | `{ instanceId, errorMsg? }` | A transcription error occurred |
+
+### Example
+
+```javascript
+call.startTranscription({
+  language: 'en-US',
+  model: 'nova-2-meeting',
+  punctuate: true,
+});
+
+call.on('transcription-message', (e) => {
+  console.log(`${e.participantId}: ${e.text}`);
+});
+
+call.on('transcription-stopped', () => {
+  console.log('Transcription ended');
+});
+```
+
+---
+
+## Remote media player
+
+Play remote media (video/audio files) into the call as a participant.
+
+### startRemoteMediaPlayer()
+
+Start playing a remote media file into the call.
+
+```typescript
+startRemoteMediaPlayer(
+  options: DailyRemoteMediaPlayerStartOptions
+): Promise<DailyRemoteMediaPlayerInfo>
+```
+
+<ParamField path="options.url" type="string" required>
+  URL of the media file to play.
+</ParamField>
+
+<ParamField path="options.settings" type="DailyRemoteMediaPlayerSettings">
+  <Expandable title="DailyRemoteMediaPlayerSettings fields">
+    <ParamField path="state" type="'play' | 'pause'">
+      Initial playback state.
+    </ParamField>
+    <ParamField path="volume" type="number">
+      Playback volume (0.0–1.0).
+    </ParamField>
+    <ParamField path="simulcastEncodings" type="RemoteMediaPlayerSimulcastEncoding[]">
+      Simulcast encoding settings for video output.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Return value
+
+<ResponseField name="session_id" type="string">
+  The session ID assigned to the remote media player participant.
+</ResponseField>
+<ResponseField name="remoteMediaPlayerState" type="DailyRemoteMediaPlayerState">
+  Current playback state (`'playing'`, `'paused'`, or `'buffering'`), and current settings.
+</ResponseField>
+
+### stopRemoteMediaPlayer()
+
+Stop a remote media player session.
+
+```typescript
+stopRemoteMediaPlayer(session_id: string): Promise<void>
+```
+
+### updateRemoteMediaPlayer()
+
+Update playback state or volume of a running remote media player.
+
+```typescript
+updateRemoteMediaPlayer(
+  options: DailyRemoteMediaPlayerUpdateOptions
+): Promise<DailyRemoteMediaPlayerInfo>
+```
+
+<ParamField path="options.session_id" type="string" required>
+  The session ID of the remote media player to update.
+</ParamField>
+<ParamField path="options.settings" type="DailyRemoteMediaPlayerSettings" required>
+  Updated settings.
+</ParamField>
+
+### Remote media player events
+
+| Event | Payload | Description |
+|---|---|---|
+| `remote-media-player-started` | `{ session_id, remoteMediaPlayerState, updatedBy }` | Player started |
+| `remote-media-player-updated` | `{ session_id, remoteMediaPlayerState, updatedBy }` | Player state changed |
+| `remote-media-player-stopped` | `{ session_id, updatedBy, reason }` | Player stopped; `reason` is `'EOS'` (end of stream) or `'stopped-by-peer'` |
+
+---
+
+## Live streaming example
+
+```javascript
+import Daily from '@daily-co/daily-js';
+
+const call = Daily.createCallObject();
+await call.join({ url: 'https://your-domain.daily.co/room' });
+
+// Start streaming to an RTMP endpoint
+call.startLiveStreaming({
+  rtmpUrl: 'rtmps://live.example.com/live/your-stream-key',
+  layout: { preset: 'active-participant' },
+  width: 1280,
+  height: 720,
+});
+
+call.on('live-streaming-started', () => {
+  console.log('Live stream started');
+});
+
+// Add a second endpoint mid-stream
+call.addLiveStreamingEndpoints({
+  endpoints: [{ endpoint: 'rtmps://backup.example.com/live/key' }],
+});
+
+// Stop the stream
+call.stopLiveStreaming();
+```

@@ -1,0 +1,235 @@
+---
+title: "Track Types"
+description: "TypeScript interfaces for media track state, subscriptions, and device information in Daily calls."
+---
+
+## DailyTrackState
+
+Describes the current state of a single media track for a participant. Every entry in `DailyParticipantTracks` is a `DailyTrackState`.
+
+```typescript
+const audioTrack = call.participants().local.tracks.audio;
+console.log(audioTrack.state);      // 'playable', 'off', 'blocked', etc.
+console.log(audioTrack.subscribed); // true, false, or 'staged'
+```
+
+<ResponseField name="subscribed" type="DailyTrackSubscriptionState" required>
+  Whether you are subscribed to this track. One of `true` (actively subscribed), `false` (not subscribed), or `'staged'` (ready to subscribe quickly without downloading media yet).
+</ResponseField>
+
+<ResponseField name="state" type="string" required>
+  The track's current playback state:
+  - `'blocked'` — the track is blocked (device issue or permissions)
+  - `'off'` — the track is turned off
+  - `'sendable'` — the remote participant can send this track, but you are not subscribed
+  - `'loading'` — you are subscribed and the track is loading
+  - `'interrupted'` — the track was interrupted (e.g., network issue)
+  - `'playable'` — the track is ready to play
+</ResponseField>
+
+<ResponseField name="blocked" type="object">
+  Present when `state === 'blocked'`. Describes the reason.
+  <Expandable title="properties">
+    <ResponseField name="byDeviceMissing" type="boolean">
+      `true` if no device was found for this track type.
+    </ResponseField>
+    <ResponseField name="byDeviceInUse" type="boolean">
+      `true` if the device is in use by another application.
+    </ResponseField>
+    <ResponseField name="byPermissions" type="boolean">
+      `true` if device permissions were denied.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="off" type="object">
+  Present when `state === 'off'`. Describes why the track is off.
+  <Expandable title="properties">
+    <ResponseField name="byUser" type="boolean">
+      `true` if the participant turned off the track.
+    </ResponseField>
+    <ResponseField name="byRemoteRequest" type="boolean">
+      `true` if a remote participant (e.g., owner) turned off the track.
+    </ResponseField>
+    <ResponseField name="byBandwidth" type="boolean">
+      `true` if the track was disabled due to bandwidth constraints.
+    </ResponseField>
+    <ResponseField name="byCanSendPermission" type="boolean">
+      `true` if the participant lacks the `canSend` permission for this track type.
+    </ResponseField>
+    <ResponseField name="byServerLimit" type="boolean">
+      `true` if the track was disabled by a server-side limit.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="track" type="MediaStreamTrack">
+  A guaranteed-playable reference to the track. Only present when `state === 'playable'`. Use this to attach the track to a media element.
+</ResponseField>
+
+<ResponseField name="persistentTrack" type="MediaStreamTrack">
+  A reference to the underlying track that persists across state changes. May be present even when `state !== 'playable'`. Useful for avoiding Safari's remote-track-unmute-in-background-tab bug.
+</ResponseField>
+
+---
+
+## DailyTrackSubscriptionState
+
+```typescript
+type DailyTrackSubscriptionState = 'staged' | boolean;
+```
+
+| Value | Description |
+|-------|-------------|
+| `true` | Actively subscribed — media is being received. |
+| `false` | Not subscribed — media is not being received. |
+| `'staged'` | Staged — subscribed in a low-bandwidth mode, ready to switch to active quickly. |
+
+---
+
+## DailyTrackSubscriptionOptions
+
+Passed to `setSubscribedTracks` in `updateParticipant()`. Controls which tracks you receive from a participant.
+
+```typescript
+type DailyTrackSubscriptionOptions =
+  | DailyTrackSubscriptionState   // apply to all tracks
+  | 'avatar'                      // subscribe to audio only (avatar mode)
+  | {
+      audio?: DailyTrackSubscriptionState;
+      video?: DailyTrackSubscriptionState;
+      screenVideo?: DailyTrackSubscriptionState;
+      screenAudio?: DailyTrackSubscriptionState;
+      custom?: DailyCustomTrackSubscriptionState;
+    };
+```
+
+<ParamField path="audio" type="DailyTrackSubscriptionState">
+  Subscription state for the audio track.
+</ParamField>
+
+<ParamField path="video" type="DailyTrackSubscriptionState">
+  Subscription state for the video track.
+</ParamField>
+
+<ParamField path="screenVideo" type="DailyTrackSubscriptionState">
+  Subscription state for the screen share video track.
+</ParamField>
+
+<ParamField path="screenAudio" type="DailyTrackSubscriptionState">
+  Subscription state for the screen share audio track.
+</ParamField>
+
+<ParamField path="custom" type="DailyCustomTrackSubscriptionState">
+  Subscription state for custom tracks. Either a `DailyTrackSubscriptionState` applied to all custom tracks, or an object mapping custom track names to individual states.
+</ParamField>
+
+---
+
+## DailyCustomTrackSubscriptionState
+
+```typescript
+type DailyCustomTrackSubscriptionState =
+  | DailyTrackSubscriptionState
+  | { [trackName: string]: DailyTrackSubscriptionState };
+```
+
+Use a plain `DailyTrackSubscriptionState` to apply the same subscription to all custom tracks, or an object to control each named custom track individually.
+
+---
+
+## DailyParticipantTracks
+
+The full map of track states for a single participant. Accessed via `participant.tracks`.
+
+<ResponseField name="audio" type="DailyTrackState" required>
+  Microphone track.
+</ResponseField>
+
+<ResponseField name="video" type="DailyTrackState" required>
+  Camera track.
+</ResponseField>
+
+<ResponseField name="screenAudio" type="DailyTrackState" required>
+  Screen share audio track.
+</ResponseField>
+
+<ResponseField name="screenVideo" type="DailyTrackState" required>
+  Screen share video track.
+</ResponseField>
+
+<ResponseField name="rmpAudio" type="DailyTrackState">
+  Remote media player audio track. Present only when a remote media player is active.
+</ResponseField>
+
+<ResponseField name="rmpVideo" type="DailyTrackState">
+  Remote media player video track. Present only when a remote media player is active.
+</ResponseField>
+
+<ResponseField name="[customTrackKey]" type="DailyTrackState">
+  Any custom track published by this participant via `call.startCustomTrack()`.
+</ResponseField>
+
+---
+
+## DailyDeviceInfos
+
+Reports the camera, mic, and speaker currently in use or expected to be used.
+
+```typescript
+const devices = await call.getInputDevices();
+console.log(devices.camera, devices.mic, devices.speaker);
+```
+
+<ResponseField name="camera" type="DailyMediaDeviceInfo | {}" required>
+  The active camera device, or `{}` if not yet acquired or a custom track is in use.
+</ResponseField>
+
+<ResponseField name="mic" type="MediaDeviceInfo | {}" required>
+  The active microphone device, or `{}`.
+</ResponseField>
+
+<ResponseField name="speaker" type="MediaDeviceInfo | {}" required>
+  The active speaker device, or `{}`.
+</ResponseField>
+
+---
+
+## DailyMediaDeviceInfo
+
+Extends the browser's `MediaDeviceInfo` with an optional facing mode property.
+
+<ResponseField name="facing" type="'user' | 'environment' | undefined">
+  Camera facing mode. `'user'` for front-facing, `'environment'` for rear-facing. Only present for cameras on mobile devices.
+</ResponseField>
+
+All standard `MediaDeviceInfo` fields (`deviceId`, `kind`, `label`, `groupId`) are also present.
+
+---
+
+## DailyParticipantCss
+
+CSS overrides for a participant's video tile elements, used in `DailyParticipantUpdateOptions.styles`.
+
+<Note>
+  This feature only applies to iframe-based calls using the standard Daily UI.
+</Note>
+
+<ResponseField name="cam" type="DailyParticipantStreamCss">
+  CSS for the camera video tile.
+  <Expandable title="properties">
+    <ResponseField name="div" type="Partial<CSSStyleDeclaration>">
+      CSS for the tile container `div`.
+    </ResponseField>
+    <ResponseField name="overlay" type="Partial<CSSStyleDeclaration>">
+      CSS for the overlay element rendered above the video.
+    </ResponseField>
+    <ResponseField name="video" type="Partial<CSSStyleDeclaration>">
+      CSS for the `video` element itself.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="screen" type="DailyParticipantStreamCss">
+  CSS for the screen share video tile. Same sub-properties as `cam`.
+</ResponseField>

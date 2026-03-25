@@ -1,0 +1,289 @@
+---
+title: "join() and leave()"
+description: "Core call lifecycle methods: load, pre-authenticate, join, leave, and destroy a Daily call."
+---
+
+These methods manage the lifecycle of a Daily call from initial setup through teardown.
+
+## Call lifecycle
+
+<Steps>
+  <Step title="Create a call instance">
+    Use a [factory method](/api/factory/create-call-object) to create a `DailyCall`:
+    ```javascript
+    const call = Daily.createCallObject();
+    ```
+  </Step>
+  <Step title="(Optional) Pre-load or pre-authenticate">
+    Call `load()` to pre-load the call bundle, or `preAuth()` to validate access before joining:
+    ```javascript
+    await call.preAuth({ url: 'https://your-domain.daily.co/room' });
+    ```
+  </Step>
+  <Step title="Join the meeting">
+    ```javascript
+    const participants = await call.join({
+      url: 'https://your-domain.daily.co/room',
+    });
+    ```
+  </Step>
+  <Step title="Use the call">
+    Listen to events, manage media, and interact with participants.
+  </Step>
+  <Step title="Leave the meeting">
+    ```javascript
+    await call.leave();
+    ```
+  </Step>
+  <Step title="Destroy the instance">
+    ```javascript
+    await call.destroy();
+    ```
+  </Step>
+</Steps>
+
+---
+
+## join()
+
+Join a Daily meeting room.
+
+```typescript
+join(properties?: DailyCallOptions): Promise<DailyParticipantsObject | void>
+```
+
+### Parameters
+
+<ParamField path="properties" type="DailyCallOptions">
+  Call options. These override any properties set at construction time.
+
+  <Expandable title="DailyCallOptions properties">
+    <ParamField path="url" type="string">
+      The Daily room URL to join (e.g. `https://your-domain.daily.co/room-name`).
+    </ParamField>
+    <ParamField path="token" type="string">
+      A Daily meeting token for the room.
+    </ParamField>
+    <ParamField path="userName" type="string">
+      Display name for the local participant.
+    </ParamField>
+    <ParamField path="userData" type="unknown">
+      Arbitrary JSON-serializable data attached to the local participant.
+    </ParamField>
+    <ParamField path="startVideoOff" type="boolean">
+      Join with camera disabled.
+    </ParamField>
+    <ParamField path="startAudioOff" type="boolean">
+      Join with microphone muted.
+    </ParamField>
+    <ParamField path="lang" type="DailyLanguageSetting">
+      Override the UI language for this join.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Return value
+
+Resolves to a `DailyParticipantsObject` containing all current participants (keyed by `session_id`, plus `local` for the local participant), or `void` in some edge cases.
+
+```typescript
+interface DailyParticipantsObject {
+  local: DailyParticipant;
+  [sessionId: string]: DailyParticipant;
+}
+```
+
+### Events emitted
+
+| Event | When |
+|---|---|
+| `joining-meeting` | Immediately after `join()` is called |
+| `joined-meeting` | Successfully joined; participants object is available |
+| `error` | Fatal error during join |
+
+---
+
+## leave()
+
+Leave the current meeting. The call instance remains usable — you can call `join()` again.
+
+```typescript
+leave(): Promise<void>
+```
+
+Emits `left-meeting` when complete.
+
+---
+
+## destroy()
+
+Leave the meeting (if joined) and permanently destroy the call instance. The iframe (if any) is removed from the DOM.
+
+```typescript
+destroy(): Promise<void>
+```
+
+Emits `call-instance-destroyed` when complete. After `destroy()`, calling any method on the instance throws an error (unless `strictMode: false` was set at construction).
+
+---
+
+## isDestroyed()
+
+Returns `true` if `destroy()` has been called on this instance.
+
+```typescript
+isDestroyed(): boolean
+```
+
+---
+
+## load()
+
+Pre-load the call bundle without joining. Useful to reduce join latency when the user navigates to a call page.
+
+```typescript
+load(properties?: DailyLoadOptions): Promise<void>
+```
+
+<ParamField path="properties" type="DailyLoadOptions">
+  Same as `DailyCallOptions`. The `url` must be provided here or at construction time.
+</ParamField>
+
+Transitions meeting state from `'new'` → `'loading'` → `'loaded'`.
+
+---
+
+## preAuth()
+
+Pre-authenticate with the room to determine access level before joining.
+
+```typescript
+preAuth(properties?: DailyCallOptions): Promise<{ access: DailyAccess }>
+```
+
+### Return value
+
+<ResponseField name="access" type="DailyAccess">
+  The access level for the local participant. One of:
+
+  <Expandable title="DailyAccess values">
+    <ResponseField name="level" type="string">
+      `'full'` — Full meeting access.
+      `'lobby'` — Waiting in the lobby (knocking enabled).
+      `'none'` — No access.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+## meetingState()
+
+Returns the current meeting state.
+
+```typescript
+meetingState(): DailyMeetingState
+```
+
+### Return value
+
+```typescript
+type DailyMeetingState =
+  | 'new'           // Initial state, no join attempted
+  | 'loading'       // load() in progress
+  | 'loaded'        // Bundle loaded, not yet joined
+  | 'joining-meeting' // join() called, connecting
+  | 'joined-meeting'  // Successfully in the meeting
+  | 'left-meeting'    // After leave() completes
+  | 'error';          // Fatal error occurred
+```
+
+---
+
+## room()
+
+Fetch information about the current room.
+
+```typescript
+room(options?: {
+  includeRoomConfigDefaults: boolean;
+}): Promise<DailyPendingRoomInfo | DailyRoomInfo | null>
+```
+
+<ParamField path="options.includeRoomConfigDefaults" type="boolean">
+  When `true`, room config includes default values for unset properties.
+</ParamField>
+
+### Return value
+
+Returns `null` before joining, a `DailyPendingRoomInfo` with `{ roomUrlPendingJoin: string }` while loading, or a full `DailyRoomInfo` after joining.
+
+<Expandable title="DailyRoomInfo structure">
+  <ResponseField name="id" type="string">
+    Unique room identifier.
+  </ResponseField>
+  <ResponseField name="name" type="string">
+    Room name.
+  </ResponseField>
+  <ResponseField name="config" type="object">
+    Room configuration from the Daily API, including:
+    - `max_participants` — maximum participant count
+    - `enable_screenshare`, `enable_chat`, `enable_recording`
+    - `start_video_off`, `start_audio_off`
+    - `enable_knocking` — lobby/knocking mode
+    - `enable_prejoin_ui`, `enable_people_ui`, `enable_noise_cancellation_ui`
+    - `nbf`, `exp` — not-before and expiry timestamps
+    - `lang` — room-level language setting
+  </ResponseField>
+  <ResponseField name="domainConfig" type="object">
+    Domain-level configuration (streaming limits, branding, HIPAA mode, etc.).
+  </ResponseField>
+  <ResponseField name="tokenConfig" type="object">
+    Token-level configuration overrides.
+  </ResponseField>
+  <ResponseField name="dialInPIN" type="string">
+    Dial-in PIN for PSTN access, if configured.
+  </ResponseField>
+</Expandable>
+
+---
+
+## geo()
+
+Returns the geographic region of the Daily infrastructure the client is connected to.
+
+```typescript
+geo(): Promise<{ current: string }>
+```
+
+---
+
+## Full example
+
+```javascript
+import Daily from '@daily-co/daily-js';
+
+const call = Daily.createCallObject({
+  subscribeToTracksAutomatically: true,
+});
+
+call.on('joining-meeting', () => console.log('Joining...'));
+call.on('joined-meeting', (e) => console.log('Joined!', e.participants));
+call.on('left-meeting', () => console.log('Left meeting'));
+call.on('error', (e) => console.error('Fatal error:', e.errorMsg));
+
+try {
+  await call.join({
+    url: 'https://your-domain.daily.co/room-name',
+    userName: 'Alice',
+    startVideoOff: false,
+    startAudioOff: false,
+  });
+
+  const roomInfo = await call.room();
+  console.log('Room:', roomInfo.name);
+} finally {
+  await call.leave();
+  await call.destroy();
+}
+```
